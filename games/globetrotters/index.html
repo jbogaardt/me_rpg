@@ -37,6 +37,12 @@
       .spacer { flex: 1; }
       #timer.low { color: var(--bad); border-color: var(--bad); }
       #turnName { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); }
+      #compass { position: absolute; right: 12px; top: 60px; width: 68px; height: 68px; pointer-events: none; filter: drop-shadow(0 3px 8px rgba(0,0,0,0.45)); }
+      #compass svg { width: 100%; height: 100%; display: block; }
+      #timer.rush { color: var(--bad); border-color: var(--bad); font-weight: 700; }
+      .code { font-size: 30px; font-weight: 800; color: var(--accent); letter-spacing: 0.03em; margin: 4px 0 8px; word-break: break-all; }
+      #lobbyList { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 4px; }
+      #lobbyList .chip { align-self: flex-start; }
 
       #mapPanel { position: absolute; right: 12px; bottom: 12px; width: 320px; display: flex; flex-direction: column; gap: 8px; transition: width 0.2s; }
       #mapPanel:hover, #mapPanel.open { width: min(620px, calc(100vw - 24px)); }
@@ -100,6 +106,19 @@
         <button class="small" id="menuBtn" title="Menu">☰</button>
       </div>
       <div class="chip" id="turnName" hidden></div>
+      <div id="compass" title="Compass">
+        <svg viewBox="-50 -50 100 100" aria-hidden="true">
+          <circle r="47" fill="rgba(16,24,38,0.88)" stroke="#2b3a52" stroke-width="2" />
+          <g id="dial">
+            <g stroke="#9fb0c6" stroke-width="2"><line y1="-44" y2="-38" transform="rotate(45)" /><line y1="-44" y2="-38" transform="rotate(135)" /><line y1="-44" y2="-38" transform="rotate(225)" /><line y1="-44" y2="-38" transform="rotate(315)" /></g>
+            <path d="M0,-40 L7,-24 L-7,-24 Z" fill="#ff5d5d" />
+            <g font-size="15" font-weight="700" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif">
+              <text y="-13" fill="#ff5d5d">N</text><text x="31" fill="#eef2f7">E</text><text y="31" fill="#eef2f7">S</text><text x="-31" fill="#eef2f7">W</text>
+            </g>
+          </g>
+          <path d="M0,-49 L5,-41 L-5,-41 Z" fill="#ffc94a" />
+        </svg>
+      </div>
       <div id="mapPanel">
         <div id="guessmap"></div>
         <button class="go" id="guessBtn" disabled>Click the map to place your pin</button>
@@ -136,6 +155,14 @@
               <option value="300">5 minutes</option>
             </select>
           </label>
+          <label style="grid-column: 1 / -1"><span class="dim">Online: when someone guesses, the others have</span>
+            <select id="rushSel">
+              <option value="15">15 seconds left</option>
+              <option value="30">30 seconds left</option>
+              <option value="60">1 minute left</option>
+              <option value="0">all the time they like</option>
+            </select>
+          </label>
         </div>
         <div class="actions">
           <button class="primary" id="playBtn">Play</button>
@@ -146,6 +173,22 @@
         <div class="row" style="margin-bottom: 8px"><input id="joinName" placeholder="Your name" maxlength="16" /></div>
         <div class="row"><input id="joinCode" placeholder="Game code, like mighty-apples" autocomplete="off" autocapitalize="off" spellcheck="false" /><button id="joinBtn">Join</button></div>
         <div class="err" id="startErr"></div>
+      </div>
+    </div>
+
+    <!-- host's lobby: friends join, then the host starts -->
+    <div class="overlay" id="lobby" hidden>
+      <div class="card">
+        <h2>Waiting for players</h2>
+        <p class="dim">On each other device, open this game and press Join with this code, or send them the link.</p>
+        <div class="code" id="lobbyCode">…</div>
+        <button class="small" id="lobbyCopy">Copy join link</button>
+        <h3>Players</h3>
+        <div id="lobbyList"></div>
+        <div class="actions">
+          <button class="primary" id="lobbyStart">Start game</button>
+          <button id="lobbyCancel">Cancel</button>
+        </div>
       </div>
     </div>
 
@@ -309,9 +352,18 @@
       function setupMaps() {
         sv = new G.StreetViewService();
         pano = new G.StreetViewPanorama($('pano'), {
-          addressControl: false, showRoadLabels: false, linksControl: true, clickToGo: true, panControl: true, zoomControl: false,
+          addressControl: false, showRoadLabels: false, linksControl: true, clickToGo: true, panControl: false, zoomControl: false,
           fullscreenControl: false, motionTracking: false, motionTrackingControl: false, enableCloseButton: false, imageDateControl: false,
           visible: false,
+        });
+        // the compass dial turns against the view; its letters turn back so they stay upright
+        const letters = [...document.querySelectorAll('#dial text')].map((t) => [t, t.getAttribute('x') || 0, t.getAttribute('y') || 0]);
+        pano.addListener('pov_changed', () => {
+          const pov = pano.getPov();
+          if (!pov) return;
+          const h = ((pov.heading % 360) + 360) % 360;
+          $('dial').setAttribute('transform', 'rotate(' + (-h).toFixed(1) + ')');
+          for (const [t, x, y] of letters) t.setAttribute('transform', 'rotate(' + h.toFixed(1) + ' ' + x + ' ' + y + ')');
         });
         guessMap = new G.Map($('guessmap'), {
           center: REGIONS.world.center, zoom: 1, disableDefaultUI: true, zoomControl: true, clickableIcons: false,
@@ -343,11 +395,11 @@
       // The host (or the local device) owns every rule: it picks the place, collects guesses, scores and sends results.
       const S = {
         mode: null, players: [], round: null, n: 0, queue: [], turn: null, settings: { region: 'world', timer: 0 },
-        net: null, code: null, me: null, slotToId: {}, gid: 0, expired: false, finding: false, myGuess: null, submitted: false,
+        net: null, code: null, me: null, slotToId: {}, gid: 0, deadline: 0, rushed: false, finding: false, myGuess: null, submitted: false,
       };
 
       // ---- UI helpers ----
-      const OVERLAYS = ['start', 'curtain', 'waiting', 'results', 'final', 'menu'];
+      const OVERLAYS = ['start', 'lobby', 'curtain', 'waiting', 'results', 'final', 'menu'];
       function show(id) { for (const o of OVERLAYS) $(o).hidden = o !== id; }
       function showStartError(msg) { $('startErr').textContent = msg || ''; }
       let toastTimer = null;
@@ -361,7 +413,7 @@
       }
       function saveSetup() {
         const names = [...$('names').querySelectorAll('input')].map((i) => i.value.trim());
-        try { localStorage.setItem(STORE, JSON.stringify({ names, region: $('region').value, timer: $('timerSel').value, joinName: $('joinName').value.trim() })); } catch { /* private window */ }
+        try { localStorage.setItem(STORE, JSON.stringify({ names, region: $('region').value, timer: $('timerSel').value, rush: $('rushSel').value, joinName: $('joinName').value.trim() })); } catch { /* private window */ }
       }
       function addNameRow(value) {
         const box = $('names');
@@ -383,12 +435,13 @@
         (s.names && s.names.length ? s.names : ['']).forEach(addNameRow);
         if (s.region && REGIONS[s.region]) $('region').value = s.region;
         if (s.timer) $('timerSel').value = s.timer;
+        $('rushSel').value = s.rush != null && ['0', '15', '30', '60'].includes(String(s.rush)) ? String(s.rush) : '30';
         $('joinName').value = s.joinName || '';
         const m = location.hash.match(/join=([a-z]+-[a-z]+)/i);
         if (m) { $('joinCode').value = m[1]; $('joinName').focus(); }
       })();
       $('addName').onclick = () => { addNameRow(''); saveSetup(); };
-      $('region').onchange = $('timerSel').onchange = $('joinName').oninput = saveSetup;
+      $('region').onchange = $('timerSel').onchange = $('rushSel').onchange = $('joinName').oninput = saveSetup;
 
       $('playBtn').onclick = () => startGame('local');
       $('hostBtn').onclick = () => startGame('host');
@@ -398,7 +451,7 @@
       async function startGame(mode) {
         showStartError('');
         try { await mapsReady; } catch (e) { return showStartError(e.message); }
-        S.mode = mode; S.settings = { region: $('region').value, timer: Number($('timerSel').value) || 0 };
+        S.mode = mode; S.settings = { region: $('region').value, timer: Number($('timerSel').value) || 0, rush: Number($('rushSel').value) || 0 };
         S.players = localNames().map((name, k) => ({ id: 'L' + k, name, color: COLORS[k % COLORS.length], total: 0, online: true, local: true }));
         S.n = 0; S.round = null; S.gid = 0; S.slotToId = {};
         $('codeChip').hidden = true;
@@ -407,10 +460,21 @@
           try { S.net = await GTNet.host(hostCallbacks()); }
           catch (e) { $('hostBtn').disabled = false; return showStartError(e.message); }
           $('hostBtn').disabled = false;
+          renderLobby(); show('lobby'); // nothing starts (and no clock runs) until the host presses Start game
+          return;
         }
         $('hud').hidden = false;
         nextRound();
       }
+      function renderLobby() {
+        $('lobbyCode').textContent = S.code || '…';
+        $('lobbyList').replaceChildren(...S.players.filter((p) => p.online).map((p) => el('div', { className: 'chip who' }, dot(p.color), p.name + (p.local ? ' (this device)' : ''))));
+        const friends = S.players.filter((p) => !p.local && p.online).length;
+        $('lobbyStart').textContent = friends ? 'Start game' : 'Start without friends';
+      }
+      $('lobbyStart').onclick = () => { $('hud').hidden = false; nextRound(); };
+      $('lobbyCancel').onclick = () => leave();
+      $('lobbyCopy').onclick = () => copyJoinLink();
 
       // ---- host: rounds ----
       async function nextRound() {
@@ -424,14 +488,17 @@
         if (!S.mode) return;
         S.n++;
         const secs = S.settings.timer;
-        S.round = { n: S.n, ...place, region: S.settings.region, secs, deadline: secs ? Date.now() + secs * 1000 : 0, guesses: {}, phase: 'guess', results: null };
-        S.expired = false;
+        S.round = { n: S.n, ...place, region: S.settings.region, secs, rushedAt: 0, guesses: {}, phase: 'guess', results: null };
+        S.deadline = 0;
         broadcast(roundMsg());
         broadcastRoster();
         S.queue = S.players.filter((p) => p.local).map((p) => p.id);
         nextTurn();
       }
-      const roundMsg = () => ({ t: 'round', n: S.round.n, pano: S.round.pano, heading: S.round.heading, region: S.round.region, secs: S.round.deadline ? Math.max(0, (S.round.deadline - Date.now()) / 1000) : 0 });
+      // `secs` is the round's full time (each device runs its own clock from when it starts looking); `rush` is the hurry-up
+      // time still left if someone has already guessed (a friend joining late gets that).
+      const rushLeft = () => (S.round.rushedAt && S.settings.rush ? Math.max(1, (S.round.rushedAt + S.settings.rush * 1000 - Date.now()) / 1000) : 0);
+      const roundMsg = () => ({ t: 'round', n: S.round.n, pano: S.round.pano, heading: S.round.heading, region: S.round.region, secs: S.round.secs, rush: rushLeft() });
 
       function nextTurn() {
         S.turn = S.queue.shift() || null;
@@ -442,15 +509,22 @@
         $('turnName').hidden = !many;
         if (many) { $('turnName').replaceChildren(el('span', { className: 'who' }, dot(p.color), p.name + '’s turn')); }
         if (many) { show('curtain'); $('curtainName').textContent = p.name; $('curtainName').style.color = p.color; $('pano').style.visibility = 'hidden'; }
-        else { show(null); openPano(S.round); }
+        else { show(null); openPano(S.round); startClock(S.round.secs, rushLeft()); }
       }
-      $('curtainGo').onclick = () => { show(null); $('pano').style.visibility = ''; openPano(S.round); };
+      $('curtainGo').onclick = () => { show(null); $('pano').style.visibility = ''; openPano(S.round); startClock(S.round.secs, rushLeft()); };
 
       function submitGuess(id, at) {
         const r = S.round;
         if (!r || r.phase !== 'guess' || r.guesses[id] || !byId(id)) return;
         r.guesses[id] = at;
         broadcastRoster();
+        // The first pin of an online round puts the others on a short clock (local turns after it too).
+        if (S.mode === 'host' && S.settings.rush && !r.rushedAt) {
+          r.rushedAt = Date.now();
+          const who = byId(id).name;
+          broadcast({ t: 'rush', n: r.n, secs: S.settings.rush, by: who });
+          if (S.turn && S.turn !== id) hurry(S.settings.rush, who);
+        }
         if (id === S.turn) nextTurn();
         else checkAllIn();
       }
@@ -515,28 +589,47 @@
       function makeGuess() {
         if (!S.myGuess || S.submitted || !S.round || S.round.phase !== 'guess') return;
         S.submitted = true;
-        if (S.mode === 'guest') { S.net.send(JSON.stringify({ t: 'guess', n: S.round.n, lat: S.myGuess.lat, lng: S.myGuess.lng })); S.round.guessed = true; showWaiting(); }
+        if (S.mode === 'guest') { S.net.send(JSON.stringify({ t: 'guess', n: S.round.n, lat: S.myGuess.lat, lng: S.myGuess.lng })); showWaiting(); }
         else submitGuess(S.turn, S.myGuess);
       }
       $('guessBtn').onclick = makeGuess;
       $('mapToggle').onclick = () => { const open = $('mapPanel').classList.toggle('open'); $('mapToggle').textContent = open ? '✕ Close map' : '🗺 Map'; };
 
-      // ---- timer ----
+      // ---- the clock ----
+      // Each device runs its own clock for whoever is looking right now (S.deadline, 0 = no clock): it starts when they
+      // start looking, so a pass-the-device turn or a slow load never eats anyone's time. When it runs out, a placed pin
+      // is sent; with no pin the player sits the round out (0 points). The host reveals once everyone is in.
+      function startClock(secs, rush) {
+        const caps = [secs, rush].filter((x) => x > 0);
+        S.deadline = caps.length ? Date.now() + Math.min(...caps) * 1000 : 0;
+        S.rushed = rush > 0;
+      }
+      function hurry(secs, who) { // someone guessed: whoever is still looking gets `secs` at most
+        if (S.submitted || !S.round || S.round.phase !== 'guess') return;
+        const cap = Date.now() + secs * 1000;
+        if (!S.deadline || cap < S.deadline) S.deadline = cap;
+        S.rushed = true;
+        toast(who + ' guessed! ' + secs + ' seconds left', 3000);
+      }
       setInterval(() => {
-        const r = S.round, t = $('timer');
-        if (!r || r.phase !== 'guess' || !r.deadline || $('hud').hidden) { t.hidden = true; return; }
-        const left = Math.max(0, Math.ceil((r.deadline - Date.now()) / 1000));
-        t.hidden = false; t.textContent = '⏱ ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'); t.classList.toggle('low', left <= 15);
-        if (left === 0 && !S.expired) { S.expired = true; onExpire(); }
+        const t = $('timer'), r = S.round;
+        const looking = r && r.phase === 'guess' && !S.submitted && S.deadline && $('hud').hidden === false && $('curtain').hidden && (S.mode === 'guest' || S.turn);
+        if (!looking) { t.hidden = true; return; }
+        const left = Math.max(0, Math.ceil((S.deadline - Date.now()) / 1000));
+        t.hidden = false; t.textContent = '⏱ ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+        t.classList.toggle('low', left <= 15); t.classList.toggle('rush', !!S.rushed);
+        if (left === 0) { S.deadline = 0; timeUp(); }
       }, 250);
-      function onExpire() {
-        if (S.myGuess && !S.submitted) { makeGuess(); }
-        if (S.mode === 'guest') { showWaiting(); return; }
-        // Local players who hadn't had their turn get no guess; friends get a moment for their last guess to arrive.
-        S.queue = []; S.turn = null;
-        $('pano').style.visibility = '';
+      function timeUp() {
         toast('Time’s up!');
-        setTimeout(() => reveal(), 1500);
+        if (S.myGuess) return makeGuess();
+        sitOut();
+      }
+      function sitOut() { // no pin: 0 points this round
+        if (S.submitted || !S.round || S.round.phase !== 'guess') return;
+        S.submitted = true;
+        if (S.mode === 'guest') { S.net.send(JSON.stringify({ t: 'skip', n: S.round.n })); showWaiting(); return; }
+        show(null); skipLocal(S.turn);
       }
 
       // ---- results ----
@@ -592,23 +685,19 @@
       // ---- menu ----
       $('menuBtn').onclick = () => {
         const host = S.mode !== 'guest';
-        $('menuEnd').hidden = !host; $('menuSkip').hidden = !S.round || S.round.phase !== 'guess' || (S.mode === 'guest' && S.submitted);
+        $('menuEnd').hidden = !host; $('menuSkip').hidden = !S.round || S.round.phase !== 'guess' || S.submitted;
         S.menuReturn = OVERLAYS.find((o) => !$(o).hidden) || null;
         show('menu');
       };
       $('menuClose').onclick = () => show(S.menuReturn);
       $('menuEnd').onclick = () => endGame();
       $('menuLeave').onclick = () => leave();
-      $('menuSkip').onclick = () => {
-        // giving up counts as a guess with no pin: 0 points, and the round moves on
-        if (S.mode === 'guest') { S.submitted = true; S.net.send(JSON.stringify({ t: 'skip', n: S.round.n })); S.round.guessed = true; showWaiting(); return; }
-        show(null); skipLocal(S.turn);
-      };
+      $('menuSkip').onclick = () => sitOut(); // giving up: 0 points, and the round moves on
       function skipLocal(id) { const p = byId(id); if (!p) return; p.skip = S.round.n; broadcastRoster(); if (id === S.turn) nextTurn(); else checkAllIn(); }
 
       function leave() {
         if (S.net) { try { S.net.stop(); } catch { /* gone */ } }
-        S.net = null; S.mode = null; S.round = null; S.turn = null; S.queue = []; S.finding = false;
+        S.net = null; S.mode = null; S.round = null; S.turn = null; S.queue = []; S.finding = false; S.deadline = 0; S.code = null;
         $('hud').hidden = true; $('codeChip').hidden = true; $('pano').style.visibility = '';
         if (pano) pano.setVisible(false);
         history.replaceState(null, '', location.pathname + location.search);
@@ -621,14 +710,14 @@
         const r = S.round;
         return { t: 'roster', players: S.players.map((p) => ({ id: p.id, name: p.name, color: p.color, total: p.total, online: p.online, done: !!(r && r.phase === 'guess' && (r.guesses[p.id] || p.skip === r.n)) })) };
       }
-      function broadcastRoster() { renderRoster(); broadcast(rosterMsg()); }
+      function broadcastRoster() { renderRoster(); if (!$('lobby').hidden) renderLobby(); broadcast(rosterMsg()); }
       function hostCallbacks() {
         return {
           status: () => undefined,
           code(code) {
             S.code = code;
             $('codeText').textContent = code; $('codeChip').hidden = false;
-            toast('Online! Friends join with the code ' + code, 6000);
+            renderLobby();
           },
           opened: () => undefined, // a friend introduces themselves with 'hello'
           closed(slot, reason) {
@@ -680,11 +769,12 @@
         $('waitTitle').textContent = 'Pin placed!';
         $('waitText').textContent = missing.length ? 'Waiting for ' + missing.map((p) => p.name).join(', ') + '…' : 'Adding up the scores…';
       }
-      $('copyLink').onclick = async () => {
+      async function copyJoinLink() {
         const url = location.origin + location.pathname + '#join=' + S.code;
         try { await navigator.clipboard.writeText(url); toast('Link copied. Send it to the other devices.'); }
         catch { toast('Join link: ' + url, 8000); }
-      };
+      }
+      $('copyLink').onclick = () => copyJoinLink();
 
       // ---- online: guest ----
       async function joinGame() {
@@ -715,16 +805,18 @@
           if (S.me) return;
           S.me = m.id; showStartError('');
           $('hud').hidden = false;
-          show(null); $('waiting').hidden = false; $('waitTitle').textContent = 'You’re in!'; $('waitText').textContent = 'Waiting for the next round…';
+          show(null); $('waiting').hidden = false; $('waitTitle').textContent = 'You’re in!'; $('waitText').textContent = 'Waiting for the host to start…';
         } else if (m.t === 'roster' && Array.isArray(m.players)) {
           S.players = m.players.filter((p) => p && typeof p.id === 'string').map((p) => ({ id: p.id, name: String(p.name).slice(0, 16), color: String(p.color), total: Number(p.total) || 0, online: !!p.online, done: !!p.done }));
           renderRoster();
           if (S.round && S.round.phase === 'guess' && S.submitted) showWaiting();
         } else if (m.t === 'round' && typeof m.pano === 'string' && REGIONS[m.region]) {
           if (!S.me) return;
-          S.round = { n: m.n, pano: m.pano, heading: Number(m.heading) || 0, region: m.region, deadline: m.secs > 0 ? Date.now() + m.secs * 1000 : 0, phase: 'guess', guesses: {} };
-          S.expired = false;
+          S.round = { n: m.n, pano: m.pano, heading: Number(m.heading) || 0, region: m.region, phase: 'guess', guesses: {} };
           resetGuessUI(); show(null); openPano(S.round); renderRoster();
+          startClock(Number(m.secs) || 0, Number(m.rush) || 0);
+        } else if (m.t === 'rush' && S.round && m.n === S.round.n && Number(m.secs) > 0) {
+          hurry(Number(m.secs), String(m.by || 'Someone').slice(0, 16));
         } else if (m.t === 'reveal' && Array.isArray(m.results) && isLatLng(m)) {
           if (!S.me) return;
           if (S.round) S.round.phase = 'reveal';

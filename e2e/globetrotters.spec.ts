@@ -10,7 +10,7 @@ const STUB = `(() => {
   class LatLng { constructor(a, b) { this.a = a; this.b = b; } lat() { return this.a; } lng() { return this.b; } }
   class Events { constructor() { this.l = {}; } addListener(n, f) { (this.l[n] ||= []).push(f); return { remove() {} }; } fire(n, e) { (this.l[n] || []).forEach((f) => f(e)); } }
   class Map extends Events { constructor(div) { super(); maps.push(this); } setCenter() {} setZoom() {} fitBounds() {} }
-  class StreetViewPanorama extends Events { constructor(div) { super(); this.div = div; } setPano(p) { this.div.dataset.pano = p; } setPov() {} setZoom() {} setVisible(v) { this.div.dataset.visible = String(v); } }
+  class StreetViewPanorama extends Events { constructor(div) { super(); this.div = div; } setPano(p) { this.div.dataset.pano = p; } setPov(v) { this.pov = v; this.fire('pov_changed'); } getPov() { return this.pov; } setZoom() {} setVisible(v) { this.div.dataset.visible = String(v); } }
   let k = 0;
   class StreetViewService { async getPanorama() { k++; return { data: { location: { pano: 'pano' + k, latLng: new LatLng(48.8566, 2.3522) }, links: [{}] } }; } }
   class Marker { setMap() {} setPosition() {} }
@@ -53,6 +53,7 @@ test('two players take turns on one device, round after round', async ({ browser
   await expect(page.locator('#curtainName')).toHaveText('Ada');
   await page.locator('#curtainGo').click();
   await expect(page.locator('#pano')).toHaveAttribute('data-pano', 'pano1');
+  await expect(page.locator('#dial')).toHaveAttribute('transform', /rotate\(/); // the compass follows the view
   await guess(page, 48.8566, 2.3522); // right on Paris
   await expect(page.locator('#curtainName')).toHaveText('Bo');
   await page.locator('#curtainGo').click();
@@ -78,9 +79,12 @@ test('two players take turns on one device, round after round', async ({ browser
 test('a friend joins online and both guess the same place', async ({ browser }) => {
   const host = await open(browser);
   await host.locator('#names input').first().fill('Mom');
+  await host.locator('#rushSel').selectOption('15');
   await host.locator('#hostBtn').click();
-  await expect(host.locator('#codeChip')).toBeVisible({ timeout: 30_000 });
-  const code = (await host.locator('#codeText').textContent()) ?? '';
+  // hosting opens a lobby: nothing starts until the host presses Start
+  await expect(host.locator('#lobby')).toBeVisible({ timeout: 30_000 });
+  await expect(host.locator('#lobbyCode')).toHaveText(/^[a-z]+-[a-z]+$/, { timeout: 30_000 });
+  const code = (await host.locator('#lobbyCode').textContent()) ?? '';
   expect(code).toMatch(/^[a-z]+-[a-z]+$/);
 
   const kid = await open(browser, '#join=' + code);
@@ -88,12 +92,18 @@ test('a friend joins online and both guess the same place', async ({ browser }) 
   await kid.locator('#joinName').fill('Kid');
   await kid.locator('#joinBtn').click();
 
-  // the friend lands straight in the round the host is playing
-  await expect(kid.locator('#pano')).toHaveAttribute('data-pano', 'pano1', { timeout: 60_000 });
+  await expect(host.locator('#lobbyList')).toContainText('Kid', { timeout: 60_000 });
+  await expect(kid.locator('#waitText')).toContainText('host to start');
+  await host.locator('#lobbyStart').click();
+  await expect(kid.locator('#pano')).toHaveAttribute('data-pano', 'pano1');
   await expect(host.locator('#roster')).toContainText('Kid');
+  await expect(kid.locator('#timer')).toBeHidden(); // no timer chosen...
 
   await guess(host, 48.0, 2.0);
   await expect(host.locator('#waitText')).toContainText('Kid');
+  // ...but the host's pin puts the kid on the hurry-up clock
+  await expect(kid.locator('#timer')).toHaveClass(/rush/);
+  await expect(kid.locator('#timer')).toContainText('0:1');
   await guess(kid, 48.8566, 2.3522);
 
   for (const p of [host, kid]) {
@@ -105,4 +115,15 @@ test('a friend joins online and both guess the same place', async ({ browser }) 
   await host.locator('#nextBtn').click();
   await expect(kid.locator('#pano')).toHaveAttribute('data-pano', 'pano2');
   await expect(kid.locator('#roundChip')).toContainText('2');
+});
+
+test('a round with a timer: running out with no pin scores 0 and still moves on', async ({ browser }) => {
+  const page = await open(browser);
+  await page.locator('#names input').first().fill('Solo');
+  await page.locator('#playBtn').click();
+  await expect(page.locator('#pano')).toHaveAttribute('data-pano', 'pano1');
+  // fast-forward this device's clock instead of waiting a minute
+  await page.evaluate('S.deadline = Date.now() + 500'); // the page's top-level state
+  await expect(page.locator('#results')).toBeVisible();
+  await expect(page.locator('#resRows tr').first()).toContainText('no guess');
 });
