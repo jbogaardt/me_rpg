@@ -127,7 +127,8 @@
     }
 
     cb.status('gathering');
-    for (let s = 1; s <= SEATS; s++) seats[s] = await newSeat(s);
+    // all seats gather their connection details at once (each can take up to GATHER_MS on a slow network)
+    (await Promise.all([1, 2, 3].slice(0, SEATS).map((s) => newSeat(s)))).forEach((seat, k) => (seats[k + 1] = seat));
     const res = await api('POST', '/rooms', { body: { offers: seats.slice(1).map((x) => x.offer) } });
     if (res.status !== 201) { for (let s = 1; s <= SEATS; s++) seats[s].link.close(); throw fail(res); }
     room = await res.json();

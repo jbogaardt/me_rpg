@@ -73,6 +73,13 @@
       .row > * { flex: 1; }
       .row > button { flex: none; }
       .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .kinds button { text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 2px solid transparent; font-weight: 400; }
+      .kinds button b { font-size: 16px; }
+      .kinds button span { font-size: 12.5px; color: var(--dim); }
+      .kinds button.on { border-color: var(--accent); background: #3a3420; }
+      #placeName { color: var(--accent); font-weight: 600; margin: -6px 0 10px; }
+      @media (max-width: 420px) { .kinds { grid-template-columns: 1fr; } }
       .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
       .actions button { flex: 1; padding: 13px 16px; font-size: 17px; }
       #names .row { margin-bottom: 6px; }
@@ -135,7 +142,20 @@
         <div id="names"></div>
         <button class="small" id="addName">+ Add player</button>
         <p class="dim" style="margin-top: 6px">More than one name? You take turns on this device.</p>
+        <h3>Game type</h3>
+        <div id="kinds" class="kinds">
+          <button data-kind="landmarks"><b>🏛 Landmarks</b><span>Easy · start facing a local landmark</span></button>
+          <button data-kind="cities"><b>🏙 Cities</b><span>Medium · downtown streets, signs and shops</span></button>
+          <button data-kind="anywhere"><b>🌍 Anywhere</b><span>Hard · any road Street View has driven</span></button>
+          <button data-kind="countryside"><b>🌾 Countryside</b><span>Very hard · back roads far from cities</span></button>
+        </div>
         <div class="grid2" style="margin-top: 10px">
+          <label style="grid-column: 1 / -1"><span class="dim">Moving</span>
+            <select id="walkSel">
+              <option value="walk">Walk around</option>
+              <option value="look">Look around only (harder: no walking)</option>
+            </select>
+          </label>
           <label><span class="dim">Where</span>
             <select id="region">
               <option value="world">Whole world</option>
@@ -214,6 +234,7 @@
     <div class="overlay" id="results" hidden>
       <div class="card wide">
         <h2 id="resTitle">Round 1</h2>
+        <p id="placeName" hidden></p>
         <div id="resmap"></div>
         <table><thead><tr><th>Player</th><th class="num">Distance</th><th class="num">Points</th><th class="num">Total</th></tr></thead><tbody id="resRows"></tbody></table>
         <div class="actions" id="resHostActions">
@@ -254,6 +275,7 @@
     <div id="toast" hidden></div>
 
     <script src="net.js"></script>
+    <script src="places.js"></script>
     <script>
       'use strict';
       // Globetrotters: a street-view guessing game for the gallery (games/CLAUDE.md-style plain page, no build step; see
@@ -365,6 +387,10 @@
           $('dial').setAttribute('transform', 'rotate(' + (-h).toFixed(1) + ')');
           for (const [t, x, y] of letters) t.setAttribute('transform', 'rotate(' + h.toFixed(1) + ' ' + x + ' ' + y + ')');
         });
+        pano.addListener('pano_changed', () => {
+          const r = S.round;
+          if (r && r.walk === false && r.phase === 'guess' && pano.getPano() !== r.pano) pano.setPano(r.pano);
+        });
         guessMap = new G.Map($('guessmap'), {
           center: REGIONS.world.center, zoom: 1, disableDefaultUI: true, zoomControl: true, clickableIcons: false,
           gestureHandling: 'greedy', draggableCursor: 'crosshair', streetViewControl: false,
@@ -374,17 +400,52 @@
       }
       const dotIcon = (color, scale = 9) => ({ path: 0 /* SymbolPath.CIRCLE */, scale, fillColor: color, fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 3 });
 
-      async function findPlace(region) {
+      // ---- game types: where a round starts (places.js holds the landmark and city lists) ----
+      const KINDS = { landmarks: 'Landmarks', cities: 'Cities', anywhere: 'Anywhere', countryside: 'Countryside' };
+      const usedPlaces = new Set(); // landmarks and cities already played this visit, so they don't repeat soon
+      function pickListed(list, region) {
+        const tags = REGIONS[region].tags, pool = list.filter((x) => tags.includes(x[4]));
+        let fresh = pool.filter((x) => !usedPlaces.has(x[0] + x[1]));
+        if (!fresh.length) { for (const x of pool) usedPlaces.delete(x[0] + x[1]); fresh = pool; }
+        const x = fresh[Math.floor(Math.random() * fresh.length)];
+        usedPlaces.add(x[0] + x[1]);
+        return x;
+      }
+      function bearing(a, b) { // degrees from north, a -> b
+        const rad = Math.PI / 180, dLng = (b.lng - a.lng) * rad;
+        const y = Math.sin(dLng) * Math.cos(b.lat * rad);
+        const x = Math.cos(a.lat * rad) * Math.sin(b.lat * rad) - Math.sin(a.lat * rad) * Math.cos(b.lat * rad) * Math.cos(dLng);
+        return (Math.atan2(y, x) / rad + 360) % 360;
+      }
+      const nearCity = (at, km) => window.GT_PLACES.cities.some((c) => distanceKm(at, { lat: c[2], lng: c[3] }) < km);
+
+      async function findPlace(region, kind) {
         const where = G.StreetViewSource && G.StreetViewSource.GOOGLE ? { sources: [G.StreetViewSource.GOOGLE] } : { source: G.StreetViewSource.OUTDOOR };
         for (let i = 0; i < 40; i++) {
-          const [s, n, w, e] = pickBox(region);
-          const location = { lat: s + Math.random() * (n - s), lng: w + Math.random() * (e - w) };
+          let location, radius, target = null, label = null;
+          if (kind === 'landmarks') {
+            const x = pickListed(window.GT_PLACES.landmarks, region);
+            target = { lat: x[2], lng: x[3] }; location = target; radius = 1000; label = x[0] + ' · ' + x[1];
+          } else if (kind === 'cities') {
+            const x = pickListed(window.GT_PLACES.cities, region);
+            const d = 0.015; // somewhere downtown, within a km or two of the centre
+            location = { lat: x[2] + (Math.random() * 2 - 1) * d, lng: x[3] + ((Math.random() * 2 - 1) * d) / Math.cos((x[2] * Math.PI) / 180) };
+            radius = 400; label = x[0] + ', ' + x[1];
+          } else {
+            const [s, n, w, e] = pickBox(region);
+            location = { lat: s + Math.random() * (n - s), lng: w + Math.random() * (e - w) };
+            radius = kind === 'countryside' ? 20000 : 50000;
+          }
           try {
-            const r = await sv.getPanorama({ location, radius: 50000, preference: G.StreetViewPreference.NEAREST, ...where });
+            const r = await sv.getPanorama({ location, radius, preference: G.StreetViewPreference.NEAREST, ...where });
             const loc = r && r.data && r.data.location;
             if (!loc || !loc.pano || !loc.latLng) continue;
             if (r.data.links && r.data.links.length === 0) continue; // a lone photo you can't walk from
-            return { pano: loc.pano, lat: loc.latLng.lat(), lng: loc.latLng.lng(), heading: Math.round(Math.random() * 360) };
+            const at = { lat: loc.latLng.lat(), lng: loc.latLng.lng() };
+            if (kind === 'countryside' && nearCity(at, 30)) continue;
+            // a landmark round starts looking at the landmark
+            const heading = target && distanceKm(at, target) > 0.015 ? Math.round(bearing(at, target)) : Math.round(Math.random() * 360);
+            return { pano: loc.pano, ...at, heading, label };
           } catch { /* nothing near this spot: try another */ }
         }
         throw new Error('Couldn’t find a street to drop you on. Check the internet connection and try again.');
@@ -413,7 +474,7 @@
       }
       function saveSetup() {
         const names = [...$('names').querySelectorAll('input')].map((i) => i.value.trim());
-        try { localStorage.setItem(STORE, JSON.stringify({ names, region: $('region').value, timer: $('timerSel').value, rush: $('rushSel').value, joinName: $('joinName').value.trim() })); } catch { /* private window */ }
+        try { localStorage.setItem(STORE, JSON.stringify({ names, region: $('region').value, timer: $('timerSel').value, rush: $('rushSel').value, kind: S.kind, walk: $('walkSel').value, joinName: $('joinName').value.trim() })); } catch { /* private window */ }
       }
       function addNameRow(value) {
         const box = $('names');
@@ -435,13 +496,17 @@
         (s.names && s.names.length ? s.names : ['']).forEach(addNameRow);
         if (s.region && REGIONS[s.region]) $('region').value = s.region;
         if (s.timer) $('timerSel').value = s.timer;
+        setKind(KINDS[s.kind] ? s.kind : 'landmarks');
+        if (s.walk === 'look') $('walkSel').value = 'look';
         $('rushSel').value = s.rush != null && ['0', '15', '30', '60'].includes(String(s.rush)) ? String(s.rush) : '30';
         $('joinName').value = s.joinName || '';
         const m = location.hash.match(/join=([a-z]+-[a-z]+)/i);
         if (m) { $('joinCode').value = m[1]; $('joinName').focus(); }
       })();
       $('addName').onclick = () => { addNameRow(''); saveSetup(); };
-      $('region').onchange = $('timerSel').onchange = $('rushSel').onchange = $('joinName').oninput = saveSetup;
+      $('region').onchange = $('timerSel').onchange = $('rushSel').onchange = $('walkSel').onchange = $('joinName').oninput = saveSetup;
+      function setKind(kind) { S.kind = kind; for (const b of $('kinds').children) b.classList.toggle('on', b.dataset.kind === kind); }
+      for (const b of $('kinds').children) b.onclick = () => { setKind(b.dataset.kind); saveSetup(); };
 
       $('playBtn').onclick = () => startGame('local');
       $('hostBtn').onclick = () => startGame('host');
@@ -451,7 +516,7 @@
       async function startGame(mode) {
         showStartError('');
         try { await mapsReady; } catch (e) { return showStartError(e.message); }
-        S.mode = mode; S.settings = { region: $('region').value, timer: Number($('timerSel').value) || 0, rush: Number($('rushSel').value) || 0 };
+        S.mode = mode; S.settings = { region: $('region').value, kind: S.kind, walk: $('walkSel').value !== 'look', timer: Number($('timerSel').value) || 0, rush: Number($('rushSel').value) || 0 };
         S.players = localNames().map((name, k) => ({ id: 'L' + k, name, color: COLORS[k % COLORS.length], total: 0, online: true, local: true }));
         S.n = 0; S.round = null; S.gid = 0; S.slotToId = {};
         $('codeChip').hidden = true;
@@ -482,13 +547,13 @@
         S.finding = true;
         show(null); $('waiting').hidden = false; $('waitTitle').textContent = 'Finding a place…'; $('waitText').textContent = 'Spinning the globe';
         let place;
-        try { place = await findPlace(S.settings.region); }
+        try { place = await findPlace(S.settings.region, S.settings.kind); }
         catch (e) { S.finding = false; $('waitTitle').textContent = 'Hmm.'; $('waitText').textContent = e.message; setTimeout(() => S.mode && nextRound(), 4000); return; }
         S.finding = false;
         if (!S.mode) return;
         S.n++;
         const secs = S.settings.timer;
-        S.round = { n: S.n, ...place, region: S.settings.region, secs, rushedAt: 0, guesses: {}, phase: 'guess', results: null };
+        S.round = { n: S.n, ...place, region: S.settings.region, walk: S.settings.walk, secs, rushedAt: 0, guesses: {}, phase: 'guess', results: null };
         S.deadline = 0;
         broadcast(roundMsg());
         broadcastRoster();
@@ -498,7 +563,7 @@
       // `secs` is the round's full time (each device runs its own clock from when it starts looking); `rush` is the hurry-up
       // time still left if someone has already guessed (a friend joining late gets that).
       const rushLeft = () => (S.round.rushedAt && S.settings.rush ? Math.max(1, (S.round.rushedAt + S.settings.rush * 1000 - Date.now()) / 1000) : 0);
-      const roundMsg = () => ({ t: 'round', n: S.round.n, pano: S.round.pano, heading: S.round.heading, region: S.round.region, secs: S.round.secs, rush: rushLeft() });
+      const roundMsg = () => ({ t: 'round', n: S.round.n, pano: S.round.pano, heading: S.round.heading, region: S.round.region, walk: S.round.walk, secs: S.round.secs, rush: rushLeft() });
 
       function nextTurn() {
         S.turn = S.queue.shift() || null;
@@ -544,7 +609,7 @@
         broadcast(msg); broadcastRoster();
         showResults(msg);
       }
-      const revealMsg = () => ({ t: 'reveal', n: S.round.n, lat: S.round.lat, lng: S.round.lng, results: S.round.results });
+      const revealMsg = () => ({ t: 'reveal', n: S.round.n, lat: S.round.lat, lng: S.round.lng, label: S.round.label, results: S.round.results });
 
       function endGame() {
         if (S.mode === 'guest') return;
@@ -562,10 +627,13 @@
       // ---- shared: panorama, guessing ----
       function openPano(r) {
         $('pano').style.visibility = '';
+        // "Look around only" hides the arrows, turns off click-to-go and puts anyone who still moves straight back
+        pano.setOptions({ linksControl: r.walk !== false, clickToGo: r.walk !== false });
         pano.setPano(r.pano);
         pano.setPov({ heading: r.heading, pitch: 0 });
         pano.setZoom(0);
         pano.setVisible(true);
+        $('backStart').hidden = r.walk === false;
         $('roundChip').replaceChildren('Round ', el('b', { textContent: String(r.n) }));
       }
       $('backStart').onclick = () => { if (S.round && S.round.pano) { pano.setPano(S.round.pano); pano.setPov({ heading: S.round.heading, pitch: 0 }); pano.setZoom(0); } };
@@ -645,6 +713,7 @@
           resOverlays.push(new G.Polyline({ map: resMap, path: [x.guess, truth], strokeOpacity: 0, icons: [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 0.9, strokeColor: x.color, scale: 3 }, offset: '0', repeat: '14px' }] }));
         }
         $('resTitle').textContent = 'Round ' + m.n;
+        $('placeName').hidden = !m.label; $('placeName').textContent = m.label ? '📍 ' + m.label : '';
         const rows = [...m.results].sort((a, b) => b.pts - a.pts).map((x) => {
           const bar = el('div', { className: 'bar' }, el('i')); bar.firstChild.style.width = (x.pts / 50).toFixed(1) + '%';
           const name = el('td', {}, el('span', { className: 'who' }, dot(x.color), x.name), bar);
@@ -812,12 +881,13 @@
           if (S.round && S.round.phase === 'guess' && S.submitted) showWaiting();
         } else if (m.t === 'round' && typeof m.pano === 'string' && REGIONS[m.region]) {
           if (!S.me) return;
-          S.round = { n: m.n, pano: m.pano, heading: Number(m.heading) || 0, region: m.region, phase: 'guess', guesses: {} };
+          S.round = { n: m.n, pano: m.pano, heading: Number(m.heading) || 0, region: m.region, walk: m.walk !== false, phase: 'guess', guesses: {} };
           resetGuessUI(); show(null); openPano(S.round); renderRoster();
           startClock(Number(m.secs) || 0, Number(m.rush) || 0);
         } else if (m.t === 'rush' && S.round && m.n === S.round.n && Number(m.secs) > 0) {
           hurry(Number(m.secs), String(m.by || 'Someone').slice(0, 16));
         } else if (m.t === 'reveal' && Array.isArray(m.results) && isLatLng(m)) {
+          m.label = typeof m.label === 'string' ? m.label.slice(0, 120) : null;
           if (!S.me) return;
           if (S.round) S.round.phase = 'reveal';
           for (const x of m.results) { const p = byId(x.id); if (p) { p.total = x.total; p.done = false; } }

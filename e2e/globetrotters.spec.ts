@@ -1,16 +1,32 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 // Globetrotters (games/globetrotters) against a stand-in for the Google Maps JavaScript API: the real one needs the
 // site-restricted key and network access, so these check the game's own flow (turns, guesses, scoring, rounds, online
-// play through the local relay) rather than Google's imagery. Every stub panorama lands in Paris.
+// play through the local relay) rather than Google's imagery. Every stub panorama lands in Paris. The page is served
+// straight from games/globetrotters (the preview server only serves Me RPG's build), so no site build is needed.
 test.describe.configure({ mode: 'default', timeout: 120_000 });
+// The page is handed to the browser by route.fulfill below, which Chromium treats as a public page, so its calls to the
+// local relay would be blocked as public-to-loopback requests; these tests turn that check off (the config's own flags
+// are kept).
+test.use({
+  launchOptions: {
+    executablePath: process.env.PW_CHROMIUM || undefined,
+    args: [
+      '--use-gl=swiftshader',
+      '--enable-unsafe-swiftshader',
+      '--disable-features=WebRtcHideLocalIpsWithMdns,LocalNetworkAccessChecks,PrivateNetworkAccessSendPreflights,BlockInsecurePrivateNetworkRequests',
+    ],
+  },
+});
 
 const STUB = `(() => {
   const maps = [];
   class LatLng { constructor(a, b) { this.a = a; this.b = b; } lat() { return this.a; } lng() { return this.b; } }
   class Events { constructor() { this.l = {}; } addListener(n, f) { (this.l[n] ||= []).push(f); return { remove() {} }; } fire(n, e) { (this.l[n] || []).forEach((f) => f(e)); } }
   class Map extends Events { constructor(div) { super(); maps.push(this); } setCenter() {} setZoom() {} fitBounds() {} }
-  class StreetViewPanorama extends Events { constructor(div) { super(); this.div = div; } setPano(p) { this.div.dataset.pano = p; } setPov(v) { this.pov = v; this.fire('pov_changed'); } getPov() { return this.pov; } setZoom() {} setVisible(v) { this.div.dataset.visible = String(v); } }
+  class StreetViewPanorama extends Events { constructor(div) { super(); this.div = div; } setPano(p) { this.div.dataset.pano = p; this.p = p; } getPano() { return this.p; } setOptions(o) { this.div.dataset.walk = String(o.linksControl); } setPov(v) { this.pov = v; this.fire('pov_changed'); } getPov() { return this.pov; } setZoom() {} setVisible(v) { this.div.dataset.visible = String(v); } }
   let k = 0;
   class StreetViewService { async getPanorama() { k++; return { data: { location: { pano: 'pano' + k, latLng: new LatLng(48.8566, 2.3522) }, links: [{}] } }; } }
   class Marker { setMap() {} setPosition() {} }
@@ -22,11 +38,22 @@ const STUB = `(() => {
   window.gtMapsLoaded();
 })();`;
 
+const GAME = path.join(import.meta.dirname, '..', 'games', 'globetrotters');
+
 async function open(browser: Browser, hash = ''): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 1000, height: 700 } })).newPage();
   await page.route('https://maps.googleapis.com/**', (route) =>
     route.fulfill({ contentType: 'text/javascript', body: STUB }),
   );
+  await page.route('**/globetrotters/**', (route) => {
+    const file = new URL(route.request().url()).pathname.split('/globetrotters/')[1] || 'index.html';
+    const full = path.join(GAME, path.basename(file));
+    if (!fs.existsSync(full)) return route.fulfill({ status: 404 });
+    return route.fulfill({
+      body: fs.readFileSync(full),
+      contentType: full.endsWith('.js') ? 'text/javascript' : 'text/html',
+    });
+  });
   await page.goto('/globetrotters/?relay=http://localhost:8787' + hash);
   return page;
 }
@@ -64,6 +91,7 @@ test('two players take turns on one device, round after round', async ({ browser
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText('Ada');
   await expect(rows.first()).toContainText('5,000');
+  await expect(page.locator('#placeName')).toBeVisible(); // a landmark round (the default) says where it was
 
   await page.locator('#nextBtn').click();
   await expect(page.locator('#curtainName')).toHaveText('Ada');
@@ -126,4 +154,19 @@ test('a round with a timer: running out with no pin scores 0 and still moves on'
   await page.evaluate('S.deadline = Date.now() + 500'); // the page's top-level state
   await expect(page.locator('#results')).toBeVisible();
   await expect(page.locator('#resRows tr').first()).toContainText('no guess');
+});
+
+test('game types: a city round with no walking', async ({ browser }) => {
+  const page = await open(browser);
+  await page.locator('[data-kind="cities"]').click();
+  await page.locator('#walkSel').selectOption('look');
+  await page.locator('#playBtn').click();
+  await expect(page.locator('#pano')).toHaveAttribute('data-walk', 'false');
+  await expect(page.locator('#backStart')).toBeHidden();
+  await guess(page, 48.8566, 2.3522);
+  await expect(page.locator('#placeName')).toBeVisible();
+  // the choice is remembered for next time
+  await page.reload();
+  await expect(page.locator('[data-kind="cities"]')).toHaveClass(/on/);
+  await expect(page.locator('#walkSel')).toHaveValue('look');
 });
