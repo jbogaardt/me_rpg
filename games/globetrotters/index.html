@@ -19,7 +19,9 @@
       input, select { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: #0f1828; color: var(--text); }
       [hidden] { display: none !important; }
 
-      #pano { position: fixed; inset: 0; background: #0b111b; }
+      /* Google sets the panorama's own div to position: relative, so the full-screen box is a wrapper around it. */
+      #panoWrap { position: fixed; inset: 0; background: #0b111b; }
+      #pano { width: 100%; height: 100%; }
 
       /* ---- in-round HUD ---- */
       #hud { position: fixed; inset: 0; pointer-events: none; }
@@ -85,7 +87,7 @@
     </style>
   </head>
   <body>
-    <div id="pano"></div>
+    <div id="panoWrap"><div id="pano"></div></div>
 
     <div id="hud" hidden>
       <div class="top">
@@ -307,7 +309,7 @@
       function setupMaps() {
         sv = new G.StreetViewService();
         pano = new G.StreetViewPanorama($('pano'), {
-          addressControl: false, showRoadLabels: false, linksControl: true, clickToGo: true, panControl: true, zoomControl: true,
+          addressControl: false, showRoadLabels: false, linksControl: true, clickToGo: true, panControl: true, zoomControl: false,
           fullscreenControl: false, motionTracking: false, motionTrackingControl: false, enableCloseButton: false, imageDateControl: false,
           visible: false,
         });
