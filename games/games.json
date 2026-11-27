@@ -19,5 +19,12 @@
     "blurb": "A rhythm runner: a cat dashes across a sunset bridge, jumping gaps and kiwis and staying low under birds, to collect tins of fish. Or play together online: one is the cat, the other flies the birds.",
     "status": "playable",
     "image": "catsvsbirds/title.jpg"
+  },
+  {
+    "slug": "globetrotters",
+    "title": "Globetrotters",
+    "blurb": "Dropped on a random street somewhere on Earth: walk around in Street View, look for clues and pin where you think you are. Unlimited rounds, take turns on one device or play online with up to four.",
+    "status": "playable",
+    "image": "globetrotters/title.jpg"
   }
 ]

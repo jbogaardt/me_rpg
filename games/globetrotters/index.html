@@ -1,0 +1,741 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <title>Globetrotters</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root { --bg: #0d1420; --panel: rgba(16, 24, 38, 0.92); --line: #2b3a52; --text: #eef2f7; --dim: #9fb0c6; --accent: #ffc94a; --go: #2fbf71; --bad: #ff6b6b; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+      button, input, select { font: inherit; }
+      button { cursor: pointer; border: 0; border-radius: 10px; padding: 10px 16px; background: #2a3a55; color: var(--text); font-weight: 600; }
+      button:hover:not(:disabled) { filter: brightness(1.15); }
+      button:disabled { opacity: 0.5; cursor: default; }
+      button.primary { background: var(--accent); color: #1b1b1b; }
+      button.go { background: var(--go); color: #fff; }
+      button.small { padding: 6px 10px; font-size: 14px; }
+      input, select { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: #0f1828; color: var(--text); }
+      [hidden] { display: none !important; }
+
+      #pano { position: fixed; inset: 0; background: #0b111b; }
+
+      /* ---- in-round HUD ---- */
+      #hud { position: fixed; inset: 0; pointer-events: none; }
+      #hud > * { pointer-events: auto; }
+      .top { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; pointer-events: none; }
+      .top > * { pointer-events: auto; }
+      .chip { background: var(--panel); border: 1px solid var(--line); border-radius: 99px; padding: 6px 12px; font-size: 14px; white-space: nowrap; }
+      .chip b { color: var(--accent); }
+      #roster { display: flex; flex-wrap: wrap; gap: 6px; }
+      .who { display: inline-flex; align-items: center; gap: 6px; }
+      .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+      .who.off { opacity: 0.45; }
+      .spacer { flex: 1; }
+      #timer.low { color: var(--bad); border-color: var(--bad); }
+      #turnName { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); }
+
+      #mapPanel { position: absolute; right: 12px; bottom: 12px; width: 320px; display: flex; flex-direction: column; gap: 8px; transition: width 0.2s; }
+      #mapPanel:hover, #mapPanel.open { width: min(620px, calc(100vw - 24px)); }
+      #guessmap { height: 210px; border-radius: 12px; border: 2px solid var(--line); overflow: hidden; transition: height 0.2s; background: #aad3df; }
+      #mapPanel:hover #guessmap, #mapPanel.open #guessmap { height: min(440px, calc(100vh - 160px)); }
+      #guessBtn { width: 100%; padding: 12px; font-size: 17px; }
+      #mapToggle { position: absolute; right: 12px; bottom: 12px; display: none; font-size: 17px; padding: 12px 18px; }
+      #backStart { white-space: nowrap; }
+      @media (max-width: 700px) {
+        #mapPanel { display: none; left: 12px; right: 12px; width: auto; bottom: 70px; }
+        #mapPanel:hover, #mapPanel.open { width: auto; }
+        #mapPanel.open { display: flex; }
+        #mapPanel.open #guessmap, #mapPanel:hover #guessmap { height: calc(100vh - 230px); }
+        #mapToggle { display: block; }
+        .chip { font-size: 13px; padding: 5px 10px; }
+      }
+
+      /* ---- full-screen cards ---- */
+      .overlay { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; background: rgba(7, 11, 18, 0.82); overflow-y: auto; z-index: 10; }
+      .card { width: min(560px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
+      .card.wide { width: min(900px, 100%); }
+      h1 { margin: 0 0 4px; font-size: 34px; color: var(--accent); letter-spacing: 0.02em; }
+      h2 { margin: 0 0 12px; font-size: 24px; }
+      h3 { margin: 18px 0 8px; font-size: 15px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); }
+      p { margin: 0 0 10px; }
+      .dim { color: var(--dim); font-size: 14px; }
+      .row { display: flex; gap: 8px; align-items: center; }
+      .row > * { flex: 1; }
+      .row > button { flex: none; }
+      .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+      .actions button { flex: 1; padding: 13px 16px; font-size: 17px; }
+      #names .row { margin-bottom: 6px; }
+      .err { color: var(--bad); min-height: 1.4em; margin-top: 10px; font-size: 14px; }
+      hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0 4px; }
+
+      #resmap { height: min(48vh, 420px); border-radius: 12px; overflow: hidden; border: 1px solid var(--line); margin-bottom: 12px; background: #aad3df; }
+      table { width: 100%; border-collapse: collapse; font-size: 15px; }
+      td, th { padding: 7px 6px; text-align: left; border-bottom: 1px solid var(--line); }
+      th { color: var(--dim); font-weight: 600; font-size: 13px; }
+      td.num, th.num { text-align: right; white-space: nowrap; }
+      .bar { height: 6px; border-radius: 3px; background: #22324a; margin-top: 4px; overflow: hidden; }
+      .bar > i { display: block; height: 100%; background: var(--accent); }
+      .podium { font-size: 20px; }
+      .podium td { padding: 10px 6px; }
+      #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px; z-index: 30; max-width: calc(100vw - 32px); }
+      .big { font-size: 22px; font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <div id="pano"></div>
+
+    <div id="hud" hidden>
+      <div class="top">
+        <div class="chip" id="roundChip">Round 1</div>
+        <div id="roster"></div>
+        <div class="chip" id="timer" hidden></div>
+        <div class="spacer"></div>
+        <div class="chip" id="codeChip" hidden>Code <b id="codeText"></b> <button class="small" id="copyLink">Copy link</button></div>
+        <button class="small" id="backStart" title="Go back to where you started">⟲ Start spot</button>
+        <button class="small" id="menuBtn" title="Menu">☰</button>
+      </div>
+      <div class="chip" id="turnName" hidden></div>
+      <div id="mapPanel">
+        <div id="guessmap"></div>
+        <button class="go" id="guessBtn" disabled>Click the map to place your pin</button>
+      </div>
+      <button class="primary" id="mapToggle">🗺 Map</button>
+    </div>
+
+    <!-- start screen -->
+    <div class="overlay" id="start">
+      <div class="card">
+        <h1>Globetrotters</h1>
+        <p class="dim">You're dropped on a random street somewhere in the world. Walk around, look for clues, then pin where you think you are. The closer, the more points. Play as many rounds as you like.</p>
+        <h3>Players on this device</h3>
+        <div id="names"></div>
+        <button class="small" id="addName">+ Add player</button>
+        <p class="dim" style="margin-top: 6px">More than one name? You take turns on this device.</p>
+        <div class="grid2" style="margin-top: 10px">
+          <label><span class="dim">Where</span>
+            <select id="region">
+              <option value="world">Whole world</option>
+              <option value="americas">The Americas</option>
+              <option value="europe">Europe</option>
+              <option value="asia">Asia &amp; Oceania</option>
+              <option value="africa">Africa</option>
+              <option value="usa">United States</option>
+            </select>
+          </label>
+          <label><span class="dim">Time per round</span>
+            <select id="timerSel">
+              <option value="0">No timer</option>
+              <option value="60">1 minute</option>
+              <option value="120">2 minutes</option>
+              <option value="180">3 minutes</option>
+              <option value="300">5 minutes</option>
+            </select>
+          </label>
+        </div>
+        <div class="actions">
+          <button class="primary" id="playBtn">Play</button>
+          <button id="hostBtn">Host online game</button>
+        </div>
+        <hr />
+        <h3>Join a game on another device</h3>
+        <div class="row" style="margin-bottom: 8px"><input id="joinName" placeholder="Your name" maxlength="16" /></div>
+        <div class="row"><input id="joinCode" placeholder="Game code, like mighty-apples" autocomplete="off" autocapitalize="off" spellcheck="false" /><button id="joinBtn">Join</button></div>
+        <div class="err" id="startErr"></div>
+      </div>
+    </div>
+
+    <!-- pass the device -->
+    <div class="overlay" id="curtain" hidden>
+      <div class="card" style="text-align: center">
+        <p class="dim">Pass the device to</p>
+        <h1 id="curtainName">Player</h1>
+        <p class="dim">No peeking at the others' turns!</p>
+        <div class="actions"><button class="primary" id="curtainGo">I'm ready</button></div>
+      </div>
+    </div>
+
+    <!-- you guessed, others still looking -->
+    <div class="overlay" id="waiting" hidden>
+      <div class="card" style="text-align: center">
+        <h2 id="waitTitle">Pin placed!</h2>
+        <p class="dim" id="waitText">Waiting for the others…</p>
+      </div>
+    </div>
+
+    <!-- round results -->
+    <div class="overlay" id="results" hidden>
+      <div class="card wide">
+        <h2 id="resTitle">Round 1</h2>
+        <div id="resmap"></div>
+        <table><thead><tr><th>Player</th><th class="num">Distance</th><th class="num">Points</th><th class="num">Total</th></tr></thead><tbody id="resRows"></tbody></table>
+        <div class="actions" id="resHostActions">
+          <button class="primary" id="nextBtn">Next round</button>
+          <button id="endBtn">End game</button>
+        </div>
+        <p class="dim" id="resGuestNote" style="margin-top: 14px">Waiting for the host to start the next round…</p>
+      </div>
+    </div>
+
+    <!-- final standings -->
+    <div class="overlay" id="final" hidden>
+      <div class="card">
+        <h2 id="finalTitle">Final scores</h2>
+        <table class="podium"><tbody id="finalRows"></tbody></table>
+        <div class="actions" id="finalHostActions">
+          <button class="primary" id="againBtn">Play again</button>
+          <button id="finalLeave">Back to menu</button>
+        </div>
+        <div class="actions" id="finalGuestActions"><button id="finalGuestLeave">Leave</button></div>
+        <p class="dim" id="finalGuestNote" style="margin-top: 14px">The host can start a new game.</p>
+      </div>
+    </div>
+
+    <!-- menu -->
+    <div class="overlay" id="menu" hidden>
+      <div class="card">
+        <h2>Menu</h2>
+        <div class="actions" style="flex-direction: column">
+          <button class="primary" id="menuClose">Keep playing</button>
+          <button id="menuSkip">Give up this round</button>
+          <button id="menuEnd">End game &amp; see scores</button>
+          <button id="menuLeave">Leave</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" hidden></div>
+
+    <script src="net.js"></script>
+    <script>
+      'use strict';
+      // Globetrotters: a street-view guessing game for the gallery (games/CLAUDE.md-style plain page, no build step; see
+      // games/globetrotters/CLAUDE.md for the design). Google Maps JavaScript API supplies the walkable panoramas and the maps.
+      //
+      // The key below is restricted in Google Cloud to the published site's address (https://jbogaardt.github.io/me_rpg/*)
+      // and to the Maps JavaScript API, so it is safe on a public page: it does nothing anywhere else. `?key=` overrides it
+      // for local testing with your own key.
+      const MAPS_KEY = new URLSearchParams(location.search).get('key') || 'AIzaSyCf5Od2mViFucqyqmn4ZasYZfD6h-DX2Co';
+      const STORE = 'globetrotters:setup'; // the gallery shares an origin: namespace storage keys per game
+      const COLORS = ['#ff5d5d', '#3d9bff', '#ffc94a', '#35d07f', '#c27cff', '#ff9a3d', '#2fd6d6'];
+      const MAX_LOCAL = 6;
+
+      // ---- where rounds can land: boxes [south, north, west, east] that are mostly land with good Street View coverage ----
+      const BOXES = [
+        // the Americas
+        { r: 'us', b: [32, 47, -122, -76], w: 8 }, { r: 'us', b: [30, 35, -98, -81], w: 2 },
+        { r: 'am', b: [43, 50, -80, -64], w: 2 }, { r: 'am', b: [49, 53, -123, -97], w: 1 },
+        { r: 'am', b: [17, 25, -106, -97], w: 2 }, { r: 'am', b: [-30, -8, -55, -35], w: 4 },
+        { r: 'am', b: [-40, -27, -72, -58], w: 2 }, { r: 'am', b: [-15, 8, -79, -72], w: 1 },
+        // Europe
+        { r: 'eu', b: [50.5, 57, -6, 1], w: 3 }, { r: 'eu', b: [43.5, 49.5, -1, 7], w: 3 },
+        { r: 'eu', b: [37, 43, -9, 0], w: 3 }, { r: 'eu', b: [48, 54, 5, 15], w: 3 },
+        { r: 'eu', b: [38, 46, 8, 16], w: 2 }, { r: 'eu', b: [56, 64, 8, 25], w: 2 },
+        { r: 'eu', b: [46, 54, 14, 24], w: 2 }, { r: 'eu', b: [42, 47, 19, 28], w: 1 },
+        { r: 'eu', b: [37, 41, 27, 40], w: 1 }, { r: 'eu', b: [52, 58, 30, 50], w: 1 },
+        // Asia and Oceania
+        { r: 'as', b: [33, 40, 130, 141], w: 3 }, { r: 'as', b: [34.5, 37.8, 126.5, 129.3], w: 1 },
+        { r: 'as', b: [22.5, 25, 120.2, 121.5], w: 1 }, { r: 'as', b: [13, 19, 98, 104], w: 1 },
+        { r: 'as', b: [-8, -6, 106, 114], w: 1 }, { r: 'as', b: [1.5, 6.5, 100.5, 103.5], w: 1 },
+        { r: 'as', b: [9, 16, 120, 124], w: 1 }, { r: 'as', b: [10, 28, 73, 85], w: 2 },
+        { r: 'as', b: [-38, -27, 138, 153], w: 3 }, { r: 'as', b: [-35, -31, 115, 118], w: 1 },
+        { r: 'as', b: [-46, -36, 168, 178], w: 1 },
+        // Africa
+        { r: 'af', b: [-34, -25, 18, 31], w: 3 }, { r: 'af', b: [-4, 1, 33, 38], w: 1 },
+        { r: 'af', b: [5, 8, -3, 1], w: 1 }, { r: 'af', b: [33, 37, 8, 11], w: 1 },
+      ];
+      // `scale` is the distance (km) at which a guess earns about a third of the 5000 points.
+      const REGIONS = {
+        world: { tags: ['us', 'am', 'eu', 'as', 'af'], scale: 2000, center: { lat: 20, lng: 10 }, zoom: 1 },
+        americas: { tags: ['us', 'am'], scale: 1500, center: { lat: 5, lng: -80 }, zoom: 2 },
+        europe: { tags: ['eu'], scale: 700, center: { lat: 50, lng: 15 }, zoom: 3 },
+        asia: { tags: ['as'], scale: 1500, center: { lat: 10, lng: 120 }, zoom: 2 },
+        africa: { tags: ['af'], scale: 1000, center: { lat: 0, lng: 20 }, zoom: 2 },
+        usa: { tags: ['us'], scale: 600, center: { lat: 39, lng: -97 }, zoom: 3 },
+      };
+
+      // ---- pure rules ----
+      function distanceKm(a, b) {
+        const R = 6371, rad = Math.PI / 180;
+        const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+        const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+        return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+      }
+      const pointsFor = (km, scale) => (km < 0.05 ? 5000 : Math.round(5000 * Math.exp(-km / scale)));
+      function fmtDist(km) {
+        if (km == null) return 'no guess';
+        const mi = km * 0.621371;
+        if (km < 1) return Math.round(km * 1000) + ' m';
+        const f = (x) => (x < 100 ? x.toFixed(1) : Math.round(x).toLocaleString());
+        return f(km) + ' km · ' + f(mi) + ' mi';
+      }
+      function pickBox(region) {
+        const tags = REGIONS[region].tags, boxes = BOXES.filter((x) => tags.includes(x.r));
+        let roll = Math.random() * boxes.reduce((s, x) => s + x.w, 0);
+        for (const x of boxes) if ((roll -= x.w) <= 0) return x.b;
+        return boxes[0].b;
+      }
+      const isLatLng = (o) => o && Number.isFinite(o.lat) && Number.isFinite(o.lng) && Math.abs(o.lat) <= 90 && Math.abs(o.lng) <= 180;
+      const $ = (id) => document.getElementById(id);
+
+      // ---- Google Maps ----
+      let G = null; // google.maps libraries, merged
+      let pano, guessMap, resMap, sv, guessMarker = null, resOverlays = [];
+      const mapsReady = new Promise((resolve, reject) => {
+        window.gtMapsLoaded = async () => {
+          try {
+            const libs = await Promise.all(['core', 'maps', 'streetView', 'marker'].map((l) => google.maps.importLibrary(l)));
+            G = Object.assign({}, google.maps, ...libs);
+            setupMaps();
+            resolve();
+          } catch (e) { reject(e); }
+        };
+        window.gm_authFailure = () => {
+          const msg = 'Google refused the map key. It only works on the published site (jbogaardt.github.io/me_rpg/globetrotters/).';
+          reject(new Error(msg)); showStartError(msg); toast(msg, 8000);
+        };
+        const s = document.createElement('script');
+        s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(MAPS_KEY) + '&v=weekly&loading=async&callback=gtMapsLoaded';
+        s.async = true;
+        s.onerror = () => reject(new Error('Could not load Google Maps. Check the internet connection.'));
+        document.head.appendChild(s);
+      });
+      mapsReady.catch((e) => showStartError(e.message));
+
+      function setupMaps() {
+        sv = new G.StreetViewService();
+        pano = new G.StreetViewPanorama($('pano'), {
+          addressControl: false, showRoadLabels: false, linksControl: true, clickToGo: true, panControl: true, zoomControl: true,
+          fullscreenControl: false, motionTracking: false, motionTrackingControl: false, enableCloseButton: false, imageDateControl: false,
+          visible: false,
+        });
+        guessMap = new G.Map($('guessmap'), {
+          center: REGIONS.world.center, zoom: 1, disableDefaultUI: true, zoomControl: true, clickableIcons: false,
+          gestureHandling: 'greedy', draggableCursor: 'crosshair', streetViewControl: false,
+        });
+        guessMap.addListener('click', (e) => placePin({ lat: e.latLng.lat(), lng: e.latLng.lng() }));
+        resMap = new G.Map($('resmap'), { center: REGIONS.world.center, zoom: 1, disableDefaultUI: true, zoomControl: true, clickableIcons: false, gestureHandling: 'greedy', streetViewControl: false });
+      }
+      const dotIcon = (color, scale = 9) => ({ path: 0 /* SymbolPath.CIRCLE */, scale, fillColor: color, fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 3 });
+
+      async function findPlace(region) {
+        const where = G.StreetViewSource && G.StreetViewSource.GOOGLE ? { sources: [G.StreetViewSource.GOOGLE] } : { source: G.StreetViewSource.OUTDOOR };
+        for (let i = 0; i < 40; i++) {
+          const [s, n, w, e] = pickBox(region);
+          const location = { lat: s + Math.random() * (n - s), lng: w + Math.random() * (e - w) };
+          try {
+            const r = await sv.getPanorama({ location, radius: 50000, preference: G.StreetViewPreference.NEAREST, ...where });
+            const loc = r && r.data && r.data.location;
+            if (!loc || !loc.pano || !loc.latLng) continue;
+            if (r.data.links && r.data.links.length === 0) continue; // a lone photo you can't walk from
+            return { pano: loc.pano, lat: loc.latLng.lat(), lng: loc.latLng.lng(), heading: Math.round(Math.random() * 360) };
+          } catch { /* nothing near this spot: try another */ }
+        }
+        throw new Error('Couldn’t find a street to drop you on. Check the internet connection and try again.');
+      }
+
+      // ---- game state ----
+      // mode: 'local' (this device only), 'host' (this device plus friends online), 'guest' (playing on someone else's game).
+      // The host (or the local device) owns every rule: it picks the place, collects guesses, scores and sends results.
+      const S = {
+        mode: null, players: [], round: null, n: 0, queue: [], turn: null, settings: { region: 'world', timer: 0 },
+        net: null, code: null, me: null, slotToId: {}, gid: 0, expired: false, finding: false, myGuess: null, submitted: false,
+      };
+
+      // ---- UI helpers ----
+      const OVERLAYS = ['start', 'curtain', 'waiting', 'results', 'final', 'menu'];
+      function show(id) { for (const o of OVERLAYS) $(o).hidden = o !== id; }
+      function showStartError(msg) { $('startErr').textContent = msg || ''; }
+      let toastTimer = null;
+      function toast(msg, ms = 3500) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), ms); }
+      function el(tag, props, ...kids) { const e = document.createElement(tag); Object.assign(e, props || {}); for (const k of kids) e.append(k); return e; }
+      const dot = (color) => { const d = el('span', { className: 'dot' }); d.style.background = color; return d; };
+
+      // ---- start screen ----
+      function loadSetup() {
+        try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; }
+      }
+      function saveSetup() {
+        const names = [...$('names').querySelectorAll('input')].map((i) => i.value.trim());
+        try { localStorage.setItem(STORE, JSON.stringify({ names, region: $('region').value, timer: $('timerSel').value, joinName: $('joinName').value.trim() })); } catch { /* private window */ }
+      }
+      function addNameRow(value) {
+        const box = $('names');
+        if (box.children.length >= MAX_LOCAL) return;
+        const input = el('input', { value: value || '', placeholder: 'Player ' + (box.children.length + 1), maxLength: 16 });
+        const del = el('button', { className: 'small', textContent: '×', title: 'Remove' });
+        const row = el('div', { className: 'row' }, input, del);
+        del.onclick = () => { if (box.children.length > 1) row.remove(); renumber(); saveSetup(); };
+        input.oninput = saveSetup;
+        box.append(row); renumber();
+      }
+      function renumber() {
+        [...$('names').querySelectorAll('input')].forEach((i, k) => (i.placeholder = 'Player ' + (k + 1)));
+        $('addName').disabled = $('names').children.length >= MAX_LOCAL;
+      }
+      function localNames() { return [...$('names').querySelectorAll('input')].map((i, k) => i.value.trim() || 'Player ' + (k + 1)); }
+      (function initStart() {
+        const s = loadSetup();
+        (s.names && s.names.length ? s.names : ['']).forEach(addNameRow);
+        if (s.region && REGIONS[s.region]) $('region').value = s.region;
+        if (s.timer) $('timerSel').value = s.timer;
+        $('joinName').value = s.joinName || '';
+        const m = location.hash.match(/join=([a-z]+-[a-z]+)/i);
+        if (m) { $('joinCode').value = m[1]; $('joinName').focus(); }
+      })();
+      $('addName').onclick = () => { addNameRow(''); saveSetup(); };
+      $('region').onchange = $('timerSel').onchange = $('joinName').oninput = saveSetup;
+
+      $('playBtn').onclick = () => startGame('local');
+      $('hostBtn').onclick = () => startGame('host');
+      $('joinBtn').onclick = () => joinGame();
+      $('joinCode').onkeydown = (e) => { if (e.key === 'Enter') joinGame(); };
+
+      async function startGame(mode) {
+        showStartError('');
+        try { await mapsReady; } catch (e) { return showStartError(e.message); }
+        S.mode = mode; S.settings = { region: $('region').value, timer: Number($('timerSel').value) || 0 };
+        S.players = localNames().map((name, k) => ({ id: 'L' + k, name, color: COLORS[k % COLORS.length], total: 0, online: true, local: true }));
+        S.n = 0; S.round = null; S.gid = 0; S.slotToId = {};
+        $('codeChip').hidden = true;
+        if (mode === 'host') {
+          $('hostBtn').disabled = true;
+          try { S.net = await GTNet.host(hostCallbacks()); }
+          catch (e) { $('hostBtn').disabled = false; return showStartError(e.message); }
+          $('hostBtn').disabled = false;
+        }
+        $('hud').hidden = false;
+        nextRound();
+      }
+
+      // ---- host: rounds ----
+      async function nextRound() {
+        if (S.finding) return;
+        S.finding = true;
+        show(null); $('waiting').hidden = false; $('waitTitle').textContent = 'Finding a place…'; $('waitText').textContent = 'Spinning the globe';
+        let place;
+        try { place = await findPlace(S.settings.region); }
+        catch (e) { S.finding = false; $('waitTitle').textContent = 'Hmm.'; $('waitText').textContent = e.message; setTimeout(() => S.mode && nextRound(), 4000); return; }
+        S.finding = false;
+        if (!S.mode) return;
+        S.n++;
+        const secs = S.settings.timer;
+        S.round = { n: S.n, ...place, region: S.settings.region, secs, deadline: secs ? Date.now() + secs * 1000 : 0, guesses: {}, phase: 'guess', results: null };
+        S.expired = false;
+        broadcast(roundMsg());
+        broadcastRoster();
+        S.queue = S.players.filter((p) => p.local).map((p) => p.id);
+        nextTurn();
+      }
+      const roundMsg = () => ({ t: 'round', n: S.round.n, pano: S.round.pano, heading: S.round.heading, region: S.round.region, secs: S.round.deadline ? Math.max(0, (S.round.deadline - Date.now()) / 1000) : 0 });
+
+      function nextTurn() {
+        S.turn = S.queue.shift() || null;
+        if (!S.turn) { showWaiting(); checkAllIn(); return; }
+        const p = byId(S.turn);
+        const many = S.players.filter((x) => x.local).length > 1;
+        resetGuessUI();
+        $('turnName').hidden = !many;
+        if (many) { $('turnName').replaceChildren(el('span', { className: 'who' }, dot(p.color), p.name + '’s turn')); }
+        if (many) { show('curtain'); $('curtainName').textContent = p.name; $('curtainName').style.color = p.color; $('pano').style.visibility = 'hidden'; }
+        else { show(null); openPano(S.round); }
+      }
+      $('curtainGo').onclick = () => { show(null); $('pano').style.visibility = ''; openPano(S.round); };
+
+      function submitGuess(id, at) {
+        const r = S.round;
+        if (!r || r.phase !== 'guess' || r.guesses[id] || !byId(id)) return;
+        r.guesses[id] = at;
+        broadcastRoster();
+        if (id === S.turn) nextTurn();
+        else checkAllIn();
+      }
+      function reveal() {
+        const r = S.round;
+        if (!r || r.phase !== 'guess') return;
+        r.phase = 'reveal'; S.turn = null; S.queue = [];
+        const scale = REGIONS[r.region].scale, truth = { lat: r.lat, lng: r.lng };
+        r.results = S.players.filter((p) => p.online || r.guesses[p.id]).map((p) => {
+          const g = r.guesses[p.id] || null;
+          const km = g ? distanceKm(g, truth) : null;
+          const pts = g ? pointsFor(km, scale) : 0;
+          p.total += pts;
+          return { id: p.id, name: p.name, color: p.color, guess: g, km, pts, total: p.total };
+        });
+        const msg = revealMsg();
+        broadcast(msg); broadcastRoster();
+        showResults(msg);
+      }
+      const revealMsg = () => ({ t: 'reveal', n: S.round.n, lat: S.round.lat, lng: S.round.lng, results: S.round.results });
+
+      function endGame() {
+        if (S.mode === 'guest') return;
+        if (S.round && S.round.phase === 'guess') S.round.phase = 'over';
+        S.turn = null; S.queue = [];
+        const msg = { t: 'end', players: standings() };
+        broadcast(msg); showFinal(msg);
+      }
+      const standings = () => S.players.filter((p) => p.online || p.total > 0).map((p) => ({ name: p.name, color: p.color, total: p.total }));
+      $('nextBtn').onclick = () => nextRound();
+      $('endBtn').onclick = () => endGame();
+      $('againBtn').onclick = () => { for (const p of S.players) { p.total = 0; p.skip = 0; } S.n = 0; nextRound(); };
+      $('finalLeave').onclick = $('finalGuestLeave').onclick = () => leave();
+
+      // ---- shared: panorama, guessing ----
+      function openPano(r) {
+        $('pano').style.visibility = '';
+        pano.setPano(r.pano);
+        pano.setPov({ heading: r.heading, pitch: 0 });
+        pano.setZoom(0);
+        pano.setVisible(true);
+        $('roundChip').replaceChildren('Round ', el('b', { textContent: String(r.n) }));
+      }
+      $('backStart').onclick = () => { if (S.round && S.round.pano) { pano.setPano(S.round.pano); pano.setPov({ heading: S.round.heading, pitch: 0 }); pano.setZoom(0); } };
+
+      function resetGuessUI() {
+        S.myGuess = null; S.submitted = false;
+        if (guessMarker) { guessMarker.setMap(null); guessMarker = null; }
+        const reg = REGIONS[(S.round && S.round.region) || 'world'];
+        guessMap.setCenter(reg.center); guessMap.setZoom(reg.zoom);
+        $('guessBtn').disabled = true; $('guessBtn').textContent = 'Click the map to place your pin';
+        $('mapPanel').classList.remove('open'); $('mapToggle').textContent = '🗺 Map';
+      }
+      function myColor() { const p = byId(S.mode === 'guest' ? S.me : S.turn); return p ? p.color : COLORS[0]; }
+      function placePin(at) {
+        if (!S.round || S.round.phase !== 'guess' || S.submitted) return;
+        S.myGuess = at;
+        if (!guessMarker) guessMarker = new G.Marker({ map: guessMap, position: at, icon: dotIcon(myColor()), clickable: false });
+        else guessMarker.setPosition(at);
+        $('guessBtn').disabled = false; $('guessBtn').textContent = 'Guess!';
+      }
+      function makeGuess() {
+        if (!S.myGuess || S.submitted || !S.round || S.round.phase !== 'guess') return;
+        S.submitted = true;
+        if (S.mode === 'guest') { S.net.send(JSON.stringify({ t: 'guess', n: S.round.n, lat: S.myGuess.lat, lng: S.myGuess.lng })); S.round.guessed = true; showWaiting(); }
+        else submitGuess(S.turn, S.myGuess);
+      }
+      $('guessBtn').onclick = makeGuess;
+      $('mapToggle').onclick = () => { const open = $('mapPanel').classList.toggle('open'); $('mapToggle').textContent = open ? '✕ Close map' : '🗺 Map'; };
+
+      // ---- timer ----
+      setInterval(() => {
+        const r = S.round, t = $('timer');
+        if (!r || r.phase !== 'guess' || !r.deadline || $('hud').hidden) { t.hidden = true; return; }
+        const left = Math.max(0, Math.ceil((r.deadline - Date.now()) / 1000));
+        t.hidden = false; t.textContent = '⏱ ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'); t.classList.toggle('low', left <= 15);
+        if (left === 0 && !S.expired) { S.expired = true; onExpire(); }
+      }, 250);
+      function onExpire() {
+        if (S.myGuess && !S.submitted) { makeGuess(); }
+        if (S.mode === 'guest') { showWaiting(); return; }
+        // Local players who hadn't had their turn get no guess; friends get a moment for their last guess to arrive.
+        S.queue = []; S.turn = null;
+        $('pano').style.visibility = '';
+        toast('Time’s up!');
+        setTimeout(() => reveal(), 1500);
+      }
+
+      // ---- results ----
+      function showResults(m) {
+        if (resOverlays.length) { for (const o of resOverlays) o.setMap(null); resOverlays = []; }
+        const truth = { lat: m.lat, lng: m.lng };
+        const bounds = new G.LatLngBounds(); bounds.extend(truth);
+        resOverlays.push(new G.Marker({ map: resMap, position: truth, title: 'Here!', zIndex: 1000 }));
+        for (const x of m.results) {
+          if (!x.guess) continue;
+          bounds.extend(x.guess);
+          resOverlays.push(new G.Marker({ map: resMap, position: x.guess, icon: dotIcon(x.color, 8), title: x.name, label: { text: x.name[0].toUpperCase(), color: '#111', fontSize: '11px', fontWeight: '700' } }));
+          resOverlays.push(new G.Polyline({ map: resMap, path: [x.guess, truth], strokeOpacity: 0, icons: [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 0.9, strokeColor: x.color, scale: 3 }, offset: '0', repeat: '14px' }] }));
+        }
+        $('resTitle').textContent = 'Round ' + m.n;
+        const rows = [...m.results].sort((a, b) => b.pts - a.pts).map((x) => {
+          const bar = el('div', { className: 'bar' }, el('i')); bar.firstChild.style.width = (x.pts / 50).toFixed(1) + '%';
+          const name = el('td', {}, el('span', { className: 'who' }, dot(x.color), x.name), bar);
+          return el('tr', {}, name, el('td', { className: 'num', textContent: fmtDist(x.km) }), el('td', { className: 'num', textContent: x.pts.toLocaleString() }), el('td', { className: 'num', textContent: x.total.toLocaleString() }));
+        });
+        $('resRows').replaceChildren(...rows);
+        const guest = S.mode === 'guest';
+        $('resHostActions').hidden = guest; $('resGuestNote').hidden = !guest;
+        $('turnName').hidden = true;
+        show('results');
+        if (m.results.some((x) => x.guess)) resMap.fitBounds(bounds, 40); else { resMap.setCenter(truth); resMap.setZoom(4); }
+      }
+      function showFinal(m) {
+        const medals = ['🥇', '🥈', '🥉'];
+        const rows = [...m.players].sort((a, b) => b.total - a.total).map((p, k) =>
+          el('tr', {}, el('td', { textContent: medals[k] || String(k + 1) + '.' }), el('td', {}, el('span', { className: 'who' }, dot(p.color), p.name)), el('td', { className: 'num big', textContent: p.total.toLocaleString() })));
+        $('finalRows').replaceChildren(...rows);
+        const top = [...m.players].sort((a, b) => b.total - a.total);
+        $('finalTitle').textContent = top.length > 1 && top[0].total > top[1].total ? top[0].name + ' wins!' : top.length > 1 && top[0].total === top[1].total ? 'It’s a tie!' : 'Final score';
+        const guest = S.mode === 'guest';
+        $('finalHostActions').hidden = guest; $('finalGuestActions').hidden = !guest; $('finalGuestNote').hidden = !guest;
+        $('timer').hidden = true;
+        show('final');
+      }
+
+      // ---- roster ----
+      const byId = (id) => S.players.find((p) => p.id === id);
+      function renderRoster() {
+        const r = S.round;
+        $('roster').replaceChildren(...S.players.filter((p) => p.online || p.total > 0).map((p) => {
+          const done = p.done || (r && r.guesses && r.guesses[p.id]);
+          const c = el('div', { className: 'chip who' + (p.online ? '' : ' off') }, dot(p.color), p.name + ' ', el('b', { textContent: p.total.toLocaleString() }));
+          if (r && r.phase === 'guess' && done) c.append(' ✓');
+          return c;
+        }));
+      }
+
+      // ---- menu ----
+      $('menuBtn').onclick = () => {
+        const host = S.mode !== 'guest';
+        $('menuEnd').hidden = !host; $('menuSkip').hidden = !S.round || S.round.phase !== 'guess' || (S.mode === 'guest' && S.submitted);
+        S.menuReturn = OVERLAYS.find((o) => !$(o).hidden) || null;
+        show('menu');
+      };
+      $('menuClose').onclick = () => show(S.menuReturn);
+      $('menuEnd').onclick = () => endGame();
+      $('menuLeave').onclick = () => leave();
+      $('menuSkip').onclick = () => {
+        // giving up counts as a guess with no pin: 0 points, and the round moves on
+        if (S.mode === 'guest') { S.submitted = true; S.net.send(JSON.stringify({ t: 'skip', n: S.round.n })); S.round.guessed = true; showWaiting(); return; }
+        show(null); skipLocal(S.turn);
+      };
+      function skipLocal(id) { const p = byId(id); if (!p) return; p.skip = S.round.n; broadcastRoster(); if (id === S.turn) nextTurn(); else checkAllIn(); }
+
+      function leave() {
+        if (S.net) { try { S.net.stop(); } catch { /* gone */ } }
+        S.net = null; S.mode = null; S.round = null; S.turn = null; S.queue = []; S.finding = false;
+        $('hud').hidden = true; $('codeChip').hidden = true; $('pano').style.visibility = '';
+        if (pano) pano.setVisible(false);
+        history.replaceState(null, '', location.pathname + location.search);
+        show('start');
+      }
+
+      // ---- online: host ----
+      function broadcast(msg) { if (S.mode === 'host' && S.net) S.net.broadcast(JSON.stringify(msg)); }
+      function rosterMsg() {
+        const r = S.round;
+        return { t: 'roster', players: S.players.map((p) => ({ id: p.id, name: p.name, color: p.color, total: p.total, online: p.online, done: !!(r && r.phase === 'guess' && (r.guesses[p.id] || p.skip === r.n)) })) };
+      }
+      function broadcastRoster() { renderRoster(); broadcast(rosterMsg()); }
+      function hostCallbacks() {
+        return {
+          status: () => undefined,
+          code(code) {
+            S.code = code;
+            $('codeText').textContent = code; $('codeChip').hidden = false;
+            toast('Online! Friends join with the code ' + code, 6000);
+          },
+          opened: () => undefined, // a friend introduces themselves with 'hello'
+          closed(slot, reason) {
+            const p = byId(S.slotToId[slot]); delete S.slotToId[slot];
+            if (!p) return;
+            p.online = false; toast(p.name + ' left the game. ' + reason);
+            broadcastRoster();
+            if (S.round && S.round.phase === 'guess') checkAllIn();
+          },
+          message(slot, text) {
+            let m; try { m = JSON.parse(text); } catch { return; }
+            if (!m || typeof m.t !== 'string') return;
+            if (m.t === 'hello') return welcome(slot, m);
+            const id = S.slotToId[slot], r = S.round;
+            if (!id || !r || r.phase !== 'guess' || m.n !== r.n) return;
+            if (m.t === 'guess' && isLatLng(m)) submitGuess(id, { lat: m.lat, lng: m.lng });
+            if (m.t === 'skip') { const p = byId(id); if (p) p.skip = r.n; broadcastRoster(); checkAllIn(); }
+          },
+          error(msg) { toast(msg, 6000); },
+        };
+      }
+      function welcome(slot, m) {
+        if (S.slotToId[slot]) return; // already introduced (a guest says hello again if the first one seemed lost)
+        const name = String(m.name || '').trim().slice(0, 16) || 'Friend';
+        // someone coming back under the same name keeps their score
+        let p = S.players.find((x) => !x.local && !x.online && x.name === name);
+        if (p) p.online = true;
+        else { p = { id: 'G' + ++S.gid, name, color: COLORS[S.players.length % COLORS.length], total: 0, online: true, local: false }; S.players.push(p); }
+        S.slotToId[slot] = p.id;
+        S.net.send(slot, JSON.stringify({ t: 'welcome', id: p.id }));
+        toast(name + ' joined!');
+        broadcastRoster();
+        const r = S.round;
+        if (r && r.phase === 'guess') S.net.send(slot, JSON.stringify(roundMsg()));
+        else if (r && r.phase === 'reveal') S.net.send(slot, JSON.stringify(revealMsg()));
+      }
+      // A skip is a guess of nothing: count it as "in" for the all-guessed check.
+      const _guessed = (p) => S.round.guesses[p.id] || p.skip === S.round.n;
+      function checkAllIn() {
+        const r = S.round;
+        if (!r || r.phase !== 'guess' || S.turn) return;
+        if (S.players.every((p) => !p.online || _guessed(p))) reveal();
+        else showWaiting();
+      }
+      function showWaiting() {
+        if (!S.round || S.round.phase !== 'guess') return;
+        const missing = S.players.filter((p) => p.online && !(S.mode === 'guest' ? p.done || p.id === S.me : _guessed(p)));
+        show(null); $('waiting').hidden = false;
+        $('waitTitle').textContent = 'Pin placed!';
+        $('waitText').textContent = missing.length ? 'Waiting for ' + missing.map((p) => p.name).join(', ') + '…' : 'Adding up the scores…';
+      }
+      $('copyLink').onclick = async () => {
+        const url = location.origin + location.pathname + '#join=' + S.code;
+        try { await navigator.clipboard.writeText(url); toast('Link copied. Send it to the other devices.'); }
+        catch { toast('Join link: ' + url, 8000); }
+      };
+
+      // ---- online: guest ----
+      async function joinGame() {
+        showStartError('');
+        const code = $('joinCode').value, name = $('joinName').value.trim() || localNames()[0];
+        if (!code.trim()) return showStartError('Type the game code from the host’s screen.');
+        try { await mapsReady; } catch (e) { return showStartError(e.message); }
+        saveSetup();
+        $('joinBtn').disabled = true; showStartError('');
+        $('startErr').textContent = 'Connecting…';
+        try {
+          S.mode = 'guest'; S.players = []; S.round = null; S.me = null;
+          S.net = await GTNet.join(code, {
+            status: () => undefined,
+            opened: () => { S.net && S.net.send(JSON.stringify({ t: 'hello', name })); },
+            closed: (reason) => { if (S.mode === 'guest') { leave(); showStartError('Left the game: ' + reason); } },
+            message: (text) => guestMessage(text),
+          });
+          // `opened` can fire before join() returns
+          setTimeout(() => { if (S.mode === 'guest' && !S.me && S.net) S.net.send(JSON.stringify({ t: 'hello', name })); }, 1500);
+        } catch (e) { S.mode = null; S.net = null; showStartError(e.message); }
+        $('joinBtn').disabled = false;
+      }
+      function guestMessage(text) {
+        let m; try { m = JSON.parse(text); } catch { return; }
+        if (!m || typeof m.t !== 'string') return;
+        if (m.t === 'welcome' && typeof m.id === 'string') {
+          if (S.me) return;
+          S.me = m.id; showStartError('');
+          $('hud').hidden = false;
+          show(null); $('waiting').hidden = false; $('waitTitle').textContent = 'You’re in!'; $('waitText').textContent = 'Waiting for the next round…';
+        } else if (m.t === 'roster' && Array.isArray(m.players)) {
+          S.players = m.players.filter((p) => p && typeof p.id === 'string').map((p) => ({ id: p.id, name: String(p.name).slice(0, 16), color: String(p.color), total: Number(p.total) || 0, online: !!p.online, done: !!p.done }));
+          renderRoster();
+          if (S.round && S.round.phase === 'guess' && S.submitted) showWaiting();
+        } else if (m.t === 'round' && typeof m.pano === 'string' && REGIONS[m.region]) {
+          if (!S.me) return;
+          S.round = { n: m.n, pano: m.pano, heading: Number(m.heading) || 0, region: m.region, deadline: m.secs > 0 ? Date.now() + m.secs * 1000 : 0, phase: 'guess', guesses: {} };
+          S.expired = false;
+          resetGuessUI(); show(null); openPano(S.round); renderRoster();
+        } else if (m.t === 'reveal' && Array.isArray(m.results) && isLatLng(m)) {
+          if (!S.me) return;
+          if (S.round) S.round.phase = 'reveal';
+          for (const x of m.results) { const p = byId(x.id); if (p) { p.total = x.total; p.done = false; } }
+          renderRoster();
+          showResults(m);
+        } else if (m.t === 'end' && Array.isArray(m.players)) {
+          if (S.round) S.round.phase = 'over';
+          showFinal(m);
+        }
+      }
+
+      addEventListener('beforeunload', () => { if (S.net) try { S.net.stop(); } catch { /* gone */ } });
+    </script>
+  </body>
+</html>
