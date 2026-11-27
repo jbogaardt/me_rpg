@@ -24,6 +24,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip # its GPU binaries download 404s; the game never uses them
       - run: npm run verify # never publish a build that fails lint, types, tests or the map checks
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
