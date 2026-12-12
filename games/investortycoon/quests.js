@@ -16,7 +16,7 @@ export const QUESTS = [
   { id: 'compound', chapter: 'First steps', icon: '❄️', title: 'The snowball: compounding', reward: 1,
     cards: ['When your money earns money, and then <b>those earnings earn money too</b>, that is <b>compounding</b>. It works like a snowball rolling downhill: the bigger it gets, the faster it grows.',
       'Example: $100 growing 8% a year is $108 after year one. In year two you earn 8% on $108, not $100. After 30 years that $100 is about <b>$1,000</b> without adding a penny.',
-      'The secret ingredient is <b>time</b>. Starting at 12 instead of 22 gives your snowball ten extra years of hill. Try the Time Machine below the quests to see it.'],
+      'The secret ingredient is <b>time</b>. Starting at 12 instead of 22 gives your snowball ten extra years of hill. Try the Time Machine tab to see it.'],
     quiz: [{ q: 'What is compounding?', a: ['Earning money on your earnings', 'Paying a fee to the bank', 'Buying many stocks at once'], right: 0, why: 'Growth on top of growth: the snowball.' },
       { q: 'What helps compounding the most?', a: ['Checking the price every hour', 'Lots of time', 'A fancy calculator'], right: 1, why: 'Time is the hill the snowball rolls down.' },
       { q: 'Who probably ends up with more at age 60?', a: ['Someone who starts investing at 12', 'Someone who invests the same amounts starting at 30', 'They end up the same'], right: 0, why: '18 extra years of compounding is enormous.' }] },

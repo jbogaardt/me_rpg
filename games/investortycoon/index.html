@@ -326,7 +326,7 @@
       }
 
       // ---- Dashboard
-      const TABS = [['kingdom', '🏰 Kingdom'], ['vault', '🧱 Vault'], ['tax', '🐉 Tax Dragon'], ['quests', '📜 Quests'], ['shop', '🛒 Market'], ['trophies', '🏆 Trophies']];
+      const TABS = [['kingdom', '🏰 Kingdom'], ['vault', '🧱 Vault'], ['tax', '🐉 Tax Dragon'], ['quests', '📜 Quests'], ['machine', '⏰ Time Machine'], ['shop', '🛒 Market'], ['trophies', '🏆 Trophies']];
       function render() {
         const v = picture(me);
         app.innerHTML = `<div class="panel"><div class="top"><span id="face"></span><div class="who"><div class="name">${esc(me.title)}</div>
@@ -338,7 +338,7 @@
         $('#face').append(heroCanvas(me, 5));
         $('#back').onclick = showTitle;
         app.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { tab = b.dataset.tab; blip([440]); render(); }));
-        ({ kingdom, vault, tax: taxTab, quests, shop, trophies })[tab]($('#view'), v);
+        ({ kingdom, vault, tax: taxTab, quests, machine, shop, trophies })[tab]($('#view'), v);
       }
 
       function kingdom(el, v) {
@@ -462,28 +462,9 @@
             return `<div class="card ${paid ? 'done' : ''}"><h3>${q.icon} ${esc(q.title)}</h3>
               <span class="tag ${paid ? 'ok' : 'wait'}">${paid ? (v.rewards[q.id] > 0 ? money(v.rewards[q.id]) + ' PAID' : 'RECORDED') : done ? money(q.reward, false) + ': SEND PROOF' : money(q.reward, false) + ' REWARD'}</span><span class="tag ${paid ? 'ok' : done ? 'wait' : ''}">${paid ? 'COMPLETE' : done ? '+100 XP WHEN RECORDED' : '+100 XP'}</span><br>
               <button class="btn ${done ? 'ghost' : ''}" data-quest="${q.id}">${done ? 'Read again' : 'Start quest'}</button>${done && !paid ? ` <button class="btn" data-proof="${q.id}">Show proof</button>` : ''}</div>`;
-          }).join('')}</div></div>`; }).join('')}
-          <div class="panel" id="machine"><h2>⏰ THE TIME MACHINE</h2><p class="small dim">See what compounding could do. What if you kept adding a little every month?</p>
-            <label>Start with <input id="tm-start" type="number" min="0" step="50" value="${Math.round(v.total)}" /></label>
-            <label>Add each month <input id="tm-month" type="number" min="0" step="5" value="20" /></label>
-            <label>For how many years <input id="tm-years" type="number" min="1" max="60" value="30" /></label>
-            <label>Growth per year <select id="tm-rate"><option value="0.04">4% (cautious)</option><option value="0.07" selected>7% (stock market, long-run average after inflation)</option><option value="0.1">10% (stock market, long-run average)</option></select></label>
-            <div id="tm-out"></div></div>`;
+          }).join('')}</div></div>`; }).join('')}`;
         el.querySelectorAll('[data-proof]').forEach((b) => (b.onclick = () => { blip([523, 784]); showProof(el, QUESTS.find((q) => q.id === b.dataset.proof), v.when[b.dataset.proof], false); }));
         el.querySelectorAll('[data-quest]').forEach((b) => (b.onclick = () => playQuest(el, QUESTS.find((q) => q.id === b.dataset.quest), v)));
-        const run = () => {
-          const start = Math.max(0, +$('#tm-start').value || 0), monthly = Math.max(0, +$('#tm-month').value || 0), years = Math.min(60, Math.max(1, Math.round(+$('#tm-years').value || 1))), rate = +$('#tm-rate').value;
-          const g = grow(start, monthly, years, rate), end = g.at(-1);
-          const marks = g.filter((p) => p.year > 0 && (p.year % Math.max(1, Math.round(years / 6)) === 0 || p.year === years));
-          const top = end.value;
-          $('#tm-out').innerHTML = `<p>In ${years} years: <b class="gold px">${money(end.value, false)}</b></p>
-            <p class="small">You put in <b>${money(end.put, false)}</b>. Compounding added <b class="up">${money(end.value - end.put, false)}</b>${end.value - end.put > end.put ? ', more than you put in yourself!' : '.'}</p>
-            <table><tr><th>After</th><th class="num">You put in</th><th class="num">Worth</th><th style="width:45%"></th></tr>${marks.map((p) => `<tr><td>${p.year} yr</td><td class="num">${money(p.put, false)}</td><td class="num">${money(p.value, false)}</td>
-              <td><div class="bar gold" style="border:0;background:none"><i style="width:${Math.max(1, (100 * p.value) / top)}%"></i></div></td></tr>`).join('')}</table>
-            <p class="small dim" style="margin-top:8px">A what-if, not a promise: real markets go up and down along the way.</p>`;
-        };
-        el.querySelectorAll('#machine input, #machine select').forEach((i) => (i.oninput = run));
-        run();
       }
 
       // ---- The Allfather: the teacher of every quest. A pixel figure who bobs, blinks, moves his mouth while his words
@@ -693,6 +674,28 @@
         window.scrollTo({ top: 0 });
       }
 
+      function machine(el, v) {
+        el.innerHTML = `<div class="panel" id="machine"><h2>⏰ THE TIME MACHINE</h2><p class="small dim">See what compounding could do. Change the numbers: what if you kept adding a little every month?</p>
+            <label>Start with <input id="tm-start" type="number" min="0" step="50" value="${Math.round(v.total)}" /></label>
+            <label>Add each month <input id="tm-month" type="number" min="0" step="5" value="20" /></label>
+            <label>For how many years <input id="tm-years" type="number" min="1" max="60" value="30" /></label>
+            <label>Growth per year <select id="tm-rate"><option value="0.04">4% (cautious)</option><option value="0.07" selected>7% (stock market, long-run average after inflation)</option><option value="0.1">10% (stock market, long-run average)</option></select></label>
+            <div id="tm-out"></div></div>`;
+        const run = () => {
+          const start = Math.max(0, +$('#tm-start').value || 0), monthly = Math.max(0, +$('#tm-month').value || 0), years = Math.min(60, Math.max(1, Math.round(+$('#tm-years').value || 1))), rate = +$('#tm-rate').value;
+          const g = grow(start, monthly, years, rate), end = g.at(-1);
+          const marks = g.filter((p) => p.year > 0 && (p.year % Math.max(1, Math.round(years / 6)) === 0 || p.year === years));
+          const top = end.value;
+          $('#tm-out').innerHTML = `<p>In ${years} years: <b class="gold px">${money(end.value, false)}</b></p>
+            <p class="small">You put in <b>${money(end.put, false)}</b>. Compounding added <b class="up">${money(end.value - end.put, false)}</b>${end.value - end.put > end.put ? ', more than you put in yourself!' : '.'}</p>
+            <table><tr><th>After</th><th class="num">You put in</th><th class="num">Worth</th><th style="width:45%"></th></tr>${marks.map((p) => `<tr><td>${p.year} yr</td><td class="num">${money(p.put, false)}</td><td class="num">${money(p.value, false)}</td>
+              <td><div class="bar gold" style="border:0;background:none"><i style="width:${Math.max(1, (100 * p.value) / top)}%"></i></div></td></tr>`).join('')}</table>
+            <p class="small dim" style="margin-top:8px">A what-if, not a promise: real markets go up and down along the way.</p>`;
+        };
+        el.querySelectorAll('#machine input, #machine select').forEach((i) => (i.oninput = run));
+        run();
+      }
+
       /**
        * The proof of completion a player shows or sends to the Allfather: who, which quest, when, and the exact ledger line that
        * pays it. It is an honour-system receipt (the page has no server to sign it), so the Allfather is the check.
@@ -773,7 +776,7 @@
             const short = amt - v.utma.cash;
             head = `TAKE OUT ${money(amt, false)}`;
             text = `Cash in the account is ${money(v.utma.cash)}${short > 0 ? `, so shares would have to be sold for the other ${money(short)}` : ''}.`;
-            note = `<p style="margin-top:10px">Out of my account, to spend on something for me.</p><p class="small">${short > 0 ? `Your cash is ${money(v.utma.cash)}, so shares would have to be sold to cover the other <b>${money(short)}</b>. ` : ''}Money you take out stops growing: check the Time Machine to see what it could have become.</p>`;
+            note = `<p style="margin-top:10px">Out of my account, to spend on something for me.</p><p class="small">${short > 0 ? `Your cash is ${money(v.utma.cash)}, so shares would have to be sold to cover the other <b>${money(short)}</b>. ` : ''}Money you take out stops growing: check the Time Machine tab to see what it could have become.</p>`;
           }
           const message = `TRADE REQUEST from ${me.title} (${niceDate(today)}): ${head}. ${text}${why ? ` Why: ${why}` : ''}`;
           $('#tt-out').innerHTML = `<div class="ticket"><div class="small dim">TRADE TICKET · ${esc(niceDate(today))}</div><p class="gold" style="margin:6px 0">${esc(me.title)} requests:</p><div class="px" style="font-size:14px">${esc(head)}</div>${note}
