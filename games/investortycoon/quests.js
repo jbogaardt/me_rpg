@@ -1,7 +1,7 @@
 // Investor Tycoon's quests: short lessons with a quiz, taught by the Allfather. Each is { id, chapter, icon, title,
 // reward (dollars the owner pays into the real account), cards (HTML: plain text and <b> only), quiz, and optionally
 // pic: which moving picture in index.html's PICTURES to show (default: the quest's own id) }.
-// Passing earns XP at once; the reward shows as paid once the ledger has a cash entry naming the quest
+// A quest counts (XP, trophies, the reward) only once the ledger has a cash entry naming it
 // ("quest": "<id>"). Never change an id once a reward for it has been paid. Keep the level junior high to high school,
 // the facts true and the tax and account wording general (estimates, not advice).
 export const QUESTS = [

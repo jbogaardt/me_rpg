@@ -100,7 +100,8 @@
     <script type="module">
       // Investor Tycoon: three young investors watch their real accounts as a retro game. The page is read-only: the
       // ledger (accounts.json) is pushed through git, prices come from market.json (tools/investorTycoon.ts), and all
-      // the maths is in ledger.js. Only quest progress is kept on the device (localStorage, namespaced per game).
+      // the maths is in ledger.js. Everything scored (level, XP, trophies, quests) comes from the ledger alone, so it is the
+      // same on every device; the device only remembers quizzes passed and not yet recorded, to show their proof again.
       import { valueAccount, contributed, history, taxPicture, levelOf, grow } from './ledger.js';
       import { trophiesFor } from './trophies.js';
       import { QUESTS } from './quests.js';
@@ -141,7 +142,7 @@
         const paid = new Set([...(p.accounts.utma.cash ?? []), ...(p.accounts.trump?.cash ?? [])].filter((c) => c.quest).map((c) => c.quest));
         const when = doneDates(p.id); // quest id -> the day it was finished on this device
         const local = new Set(Object.keys(when));
-        const done = new Set([...paid, ...local]);
+        const done = paid; // a quest counts once the ledger records it: the same on every device, for every player
         const lots = [...utma.holdings, ...trump.holdings];
         const oldest = lots.reduce((m, h) => Math.max(m, h.held), 0);
         const dividends = [...utma.dividends, ...trump.dividends].reduce((s, d) => s + d.amount, 0);
@@ -240,7 +241,7 @@
             <p class="small dim" id="realm-key" style="margin:8px 0 0"></p></div>
           <div class="heroes"></div>
           <div class="panel"><h2>HOW DO YOU COMPARE?</h2><div class="scroll" id="versus"></div>
-            <p class="small dim" style="margin:10px 0 0">The crown marks the leader of each row. Growth is the fairest race: it measures how well the money did, not how much was put in. Quests finished on another device count here once the Allfather has paid them.</p></div>
+            <p class="small dim" style="margin:10px 0 0">The crown marks the leader of each row. Growth is the fairest race: it measures how well the money did, not how much was put in. Everything here comes from the account ledger, so it is the same for everyone, on every device.</p></div>
           <footer>Prices as of ${esc(niceDate(today))} market close. Real accounts, real money: every trade is placed by the Allfather in your actual account.<br><a href="../">All games</a></footer>`;
         const wrap = $('.heroes');
         for (const v of views) {
@@ -450,13 +451,14 @@
       }
 
       function quests(el, v) {
-        el.innerHTML = `<div class="panel"><h2>📜 QUESTS</h2><p class="small dim">Read the lesson, pass the quiz, earn 100 XP and a cash reward from the Allfather that goes into your real account. Text him your proof to claim it.</p>
-          <p>${v.done.size}/${QUESTS.length} quests complete</p></div>
+        const pending = QUESTS.filter((q) => v.local.has(q.id) && !v.paid.has(q.id)).length;
+        el.innerHTML = `<div class="panel"><h2>📜 QUESTS</h2><p class="small dim">Read the lesson, pass the quiz, then text your proof to the Allfather. When he records it you earn 100 XP and a cash reward in your real account.</p>
+          <p>${v.done.size}/${QUESTS.length} quests complete${pending ? ` · ${pending} waiting for the Allfather` : ''}</p></div>
           ${[...new Set(QUESTS.map((q) => q.chapter))].map((ch) => { const list = QUESTS.filter((q) => q.chapter === ch); return `<div class="panel"><h2>${esc(ch.toUpperCase())} · ${list.filter((q) => v.done.has(q.id)).length}/${list.length}</h2>
           <div class="cards">${list.map((q) => {
-            const done = v.done.has(q.id), paid = v.paid.has(q.id);
-            return `<div class="card ${done ? 'done' : ''}"><h3>${q.icon} ${esc(q.title)}</h3>
-              <span class="tag ${paid ? 'ok' : 'wait'}">${paid ? money(q.reward, false) + ' PAID' : done ? money(q.reward, false) + ': SEND PROOF' : money(q.reward, false) + ' REWARD'}</span><span class="tag ${done ? 'ok' : ''}">${done ? 'COMPLETE' : '+100 XP'}</span><br>
+            const paid = v.paid.has(q.id), done = paid || v.local.has(q.id); // done on this device, or recorded in the ledger
+            return `<div class="card ${paid ? 'done' : ''}"><h3>${q.icon} ${esc(q.title)}</h3>
+              <span class="tag ${paid ? 'ok' : 'wait'}">${paid ? money(q.reward, false) + ' PAID' : done ? money(q.reward, false) + ': SEND PROOF' : money(q.reward, false) + ' REWARD'}</span><span class="tag ${paid ? 'ok' : done ? 'wait' : ''}">${paid ? 'COMPLETE' : done ? '+100 XP WHEN RECORDED' : '+100 XP'}</span><br>
               <button class="btn ${done ? 'ghost' : ''}" data-quest="${q.id}">${done ? 'Read again' : 'Start quest'}</button>${done && !paid ? ` <button class="btn" data-proof="${q.id}">Show proof</button>` : ''}</div>`;
           }).join('')}</div></div>`; }).join('')}
           <div class="panel" id="machine"><h2>⏰ THE TIME MACHINE</h2><p class="small dim">See what compounding could do. What if you kept adding a little every month?</p>
@@ -678,11 +680,11 @@
           typeOut($('#say'), state);
         };
         const finish = () => {
-          const first = !v.done.has(q.id);
+          const first = !v.paid.has(q.id) && !v.local.has(q.id);
           const day = first ? localDay() : v.when[q.id];
           if (first) store.set('quests:' + me.id, { ...v.when, [q.id]: day });
           blip([523, 659, 784, 1047]);
-          if (first) toast(`QUEST COMPLETE!<br>+100 XP`);
+          if (first) toast(`QUIZ PASSED!<br>SEND YOUR PROOF`);
           showProof(el, q, day, v.paid.has(q.id));
         };
         draw();
@@ -696,12 +698,12 @@
       function showProof(el, q, day, paid) {
         const line = `{ "date": "${day || localDay()}", "amount": ${q.reward}, "note": "Quest: ${q.title}", "quest": "${q.id}" }`;
         const message = `QUEST COMPLETE: ${me.title} finished "${q.title}" (${q.quiz.length}/${q.quiz.length} correct)${day ? ' on ' + niceDate(day) : ''}. Reward: ${money(q.reward, false)}.\nLedger line for ${me.id} > utma > cash:\n${line}`;
-        el.innerHTML = `<div class="panel" style="text-align:center"><h2>${q.icon} QUEST COMPLETE</h2>
+        el.innerHTML = `<div class="panel" style="text-align:center"><h2>${q.icon} ${paid ? 'QUEST COMPLETE' : 'QUIZ PASSED'}</h2>
           <canvas id="elder" class="solo" width="20" height="20" role="img" aria-label="The Allfather cheers"></canvas>
           <div class="ticket"><div class="small dim">PROOF OF COMPLETION</div><p class="gold" style="margin:6px 0">${esc(me.title)}</p>
             <p class="lesson">mastered <b>${esc(q.title)}</b><br><span class="small dim">${q.quiz.length}/${q.quiz.length} correct${day ? ' · ' + esc(niceDate(day)) : ''}</span></p>
             <div class="px gold" style="font-size:18px">${money(q.reward, false)} REWARD</div>
-            <p style="margin-top:10px">${paid ? 'Already paid into your account. Nice work!' : 'Copy this and text it to the Allfather. He adds the reward to your real account, and then it appears in your Vault.'}</p>${paid ? '' : sendHtml()}</div>
+            <p style="margin-top:10px">${paid ? 'Already paid into your account. Nice work!' : 'Copy this and text it to the Allfather. When he adds the reward to your real account, the quest counts: +100 XP and the money in your Vault.'}</p>${paid ? '' : sendHtml()}</div>
           ${paid ? '' : `<details class="small" style="margin-top:12px;text-align:left"><summary class="dim">For the Allfather: the ledger line</summary><p class="dim" style="margin-top:8px">Add to <b>${esc(me.id)} › utma › cash</b> in accounts.json once the money is in the real account:</p><pre style="white-space:pre-wrap;word-break:break-word;background:#0f0d18;border:2px solid var(--line);padding:10px;margin:0">${esc(line)}</pre></details>`}
           <p style="margin-top:14px"><button class="btn ghost" id="done">Back to quests</button></p></div>`;
         $('#done').onclick = render;
@@ -781,7 +783,7 @@
       function trophies(el, v) {
         const got = v.trophies.filter((t) => t.has).length;
         const groups = [...new Set(v.trophies.map((t) => t.group))];
-        el.innerHTML = `<div class="panel"><h2>🏆 TROPHIES · ${got}/${v.trophies.length}</h2><p class="small dim">Each trophy is worth 50 XP. Quests are worth 100 XP, and every day you hold your shares adds 2 XP. Most trophies are earned by real moves in your account, so a trade ticket is how you go and get one.</p></div>
+        el.innerHTML = `<div class="panel"><h2>🏆 TROPHIES · ${got}/${v.trophies.length}</h2><p class="small dim">Each trophy is worth 50 XP. A quest the Allfather has recorded is worth 100 XP, and every day you hold your shares adds 2 XP. Most trophies are earned by real moves in your account, so a trade ticket is how you go and get one.</p></div>
           ${groups.map((g) => { const list = v.trophies.filter((t) => t.group === g); return `<div class="panel"><h2>${esc(g.toUpperCase())} · ${list.filter((t) => t.has).length}/${list.length}</h2>
             <div class="cards tight">${list.map((t) => `<div class="card ${t.has ? 'done' : 'locked'}"><h3>${t.has ? t.icon : '❔'} ${esc(t.name)}</h3><p class="small">${esc(t.how)}</p></div>`).join('')}</div></div>`; }).join('')}`;
       }
