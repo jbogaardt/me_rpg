@@ -55,6 +55,7 @@
       .tile .v { font-family: var(--px); font-size: 13px; margin-top: 6px; }
       .tile .n { font-size: 12px; color: var(--dim); margin-top: 4px; }
       .big { font-family: var(--px); font-size: 28px; margin: 4px 0; }
+      #realm { width: 100%; height: auto; display: block; border: 4px solid var(--line); }
       #scene { width: 100%; height: auto; display: block; border: 4px solid var(--line); background: #6db7f2; }
       table { width: 100%; border-collapse: collapse; font-size: 14px; }
       th { text-align: left; color: var(--dim); font-weight: 400; font-size: 12px; padding: 4px 8px 6px 0; border-bottom: 2px solid var(--line); }
@@ -234,7 +235,12 @@
         history_.replace('');
         document.documentElement.style.setProperty('--me', '#f5c542');
         const views = ledger.players.map(picture);
-        app.innerHTML = `<h1>INVESTOR TYCOON</h1><p class="sub">Three legends. Three real fortunes. Choose your hero.</p><div class="heroes"></div>
+        app.innerHTML = `<h1>INVESTOR TYCOON</h1><p class="sub">Three legends. Three real fortunes. Choose your hero.</p>
+          <div class="panel"><h2>THE THREE KINGDOMS</h2><canvas id="realm" role="img" aria-label="The three kingdoms side by side: each castle grows with its hero's level, each gold pile with net worth, and each trophy is a gem in the ground. The table below has the numbers."></canvas>
+            <p class="small dim" id="realm-key" style="margin:8px 0 0"></p></div>
+          <div class="heroes"></div>
+          <div class="panel"><h2>HOW DO YOU COMPARE?</h2><div class="scroll" id="versus"></div>
+            <p class="small dim" style="margin:10px 0 0">The crown marks the leader of each row. Growth is the fairest race: it measures how well the money did, not how much was put in. Quests finished on another device count here once the Allfather has paid them.</p></div>
           <footer>Prices as of ${esc(niceDate(today))} market close. Real accounts, real money: every trade is placed by the Allfather in your actual account.<br><a href="../">All games</a></footer>`;
         const wrap = $('.heroes');
         for (const v of views) {
@@ -246,6 +252,66 @@
           b.onclick = () => { blip([523, 784]); open(v.p.id); };
           wrap.append(b);
         }
+        const unit = drawRealm($('#realm'), views);
+        $('#realm-key').textContent = `Castle: level (taller walls, more towers). Gold blocks: net worth, ${money(unit, false)} each. Gems in the ground: trophies.`;
+        // The same things as numbers, one column per hero, the leader of each row crowned.
+        const rows = [
+          ['Net worth', (v) => v.total, (n) => money(n)],
+          ['Growth', (v) => (v.put ? (v.total - v.put) / v.put : 0), (n) => pct(n)],
+          ['Level', (v) => v.lv.level, (n) => n],
+          ['Experience', (v) => v.xp, (n) => n.toLocaleString('en-US') + ' XP'],
+          ['Trophies', (v) => v.trophies.filter((t) => t.has).length, (n) => `${n}/${views[0].trophies.length}`],
+          ['Quests', (v) => v.done.size, (n) => `${n}/${QUESTS.length}`],
+          ['Dividends earned', (v) => v.dividends, (n) => money(n)],
+          ['Longest held', (v) => v.oldest, (n) => n + ' days'],
+        ];
+        $('#versus').innerHTML = `<table><tr><th></th>${views.map((v) => `<th class="num" style="color:${esc(v.p.color)}">${esc(v.p.name)}</th>`).join('')}</tr>
+          ${rows.map(([label, get, show]) => { const vals = views.map(get), top = Math.max(...vals), tie = vals.every((x) => x === top);
+            return `<tr><td>${label}</td>${vals.map((x) => `<td class="num">${!tie && x === top ? '<span title="Leader" aria-label="Leader">👑</span> ' : ''}${show(x)}</td>`).join('')}</tr>`; }).join('')}</table>`;
+      }
+
+      /**
+       * The three kingdoms on one strip of land, drawn to one scale so they can be compared at a glance: the castle is
+       * the hero's level, the gold pile the net worth (one block size for all three), and every trophy is a gem in the
+       * ground under it. Returns the dollars one gold block stands for.
+       */
+      function drawRealm(canvas, views) {
+        const PW = 160, W = PW * views.length, H = 150, G = 108, ctx = canvas.getContext('2d');
+        canvas.width = W; canvas.height = H;
+        ['#6db7f2', '#7cc0f4', '#8ccaf6', '#a3d6f8'].forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(0, i * 27, W, 27); });
+        R(ctx, W - 40, 10, 14, 14, '#fff3b0');
+        [[24, 16, 26], [30, 12, 12], [190, 24, 30], [200, 20, 14], [350, 14, 24], [356, 10, 12]].forEach(([x, y, w]) => R(ctx, x, y, w, 6, '#ffffff'));
+        R(ctx, 0, G, W, 6, '#5a9e3d'); R(ctx, 0, G, W, 2, '#6fbf4a'); R(ctx, 0, G + 6, W, H - G - 6, '#7a5230');
+        const most = Math.max(1, ...views.map((v) => v.total));
+        const unit = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000].find((u) => most / u <= 63) ?? 25000;
+        const GEMS = ['#5aa9e6', '#58c468', '#f5c542', '#e2605a', '#c77dff', '#7ee0e8'];
+        views.forEach((v, i) => {
+          const x0 = i * PW, lv = v.lv.level, stone = '#8a8fa0', dark = '#5f6474', light = '#b4b8c6';
+          if (i) { R(ctx, x0 - 1, G - 9, 2, 9, '#8a5a2c'); R(ctx, x0 - 4, G - 6, 8, 2, '#a8722e'); } // a boundary post
+          // The castle: the keep rises 3px a level, a tower is added at levels 3 and 6, and all of it flies the hero's colour.
+          const wall = 14 + Math.min(lv, 20) * 3, cx = x0 + 8, cw = 40;
+          const tower = (tx, th) => {
+            R(ctx, tx, G - th, 10, th, stone); R(ctx, tx, G - th, 1, th, light); R(ctx, tx + 9, G - th, 1, th, dark);
+            for (let k = 0; k < 3; k++) R(ctx, tx - 1 + k * 4, G - th - 3, 3, 3, stone);
+            R(ctx, tx + 4, G - th + 5, 2, 4, '#2c2842');
+            R(ctx, tx + 5, G - th - 13, 1, 10, '#3a2410'); R(ctx, tx + 6, G - th - 13, 6, 4, v.p.color);
+          };
+          R(ctx, cx + 6, G - wall, cw - 12, wall, stone); R(ctx, cx + 6, G - wall, 1, wall, light);
+          for (let k = 0; k < 4; k++) R(ctx, cx + 6 + k * 8, G - wall - 3, 4, 3, stone);
+          for (let y = G - wall + 6; y < G - 12; y += 9) { R(ctx, cx + 12, y, 3, 4, '#2c2842'); R(ctx, cx + 25, y, 3, 4, '#2c2842'); }
+          R(ctx, cx + 16, G - 11, 8, 11, '#5a3a1c'); R(ctx, cx + 17, G - 12, 6, 1, '#5a3a1c');
+          tower(cx + 15, wall + 10);
+          if (lv >= 3) tower(cx, Math.round(wall * 0.75) + 4);
+          if (lv >= 6) tower(cx + cw - 10, Math.round(wall * 0.75) + 4);
+          drawHero(ctx, v.p, x0 + 56, G - 26, 2);
+          // Gold: 9 blocks a row.
+          const n = Math.round(v.total / unit);
+          for (let k = 0; k < n; k++) block(ctx, x0 + 88 + (k % 9) * 7, G - 7 - Math.floor(k / 9) * 7, 7, '#f5c542', '#ffe9a0', '#a87a14');
+          // Trophies: gems in the ground, 26 a row.
+          const won = v.trophies.filter((t) => t.has).length;
+          for (let k = 0; k < won; k++) { const gx = x0 + 6 + (k % 26) * 5.7, gy = G + 11 + Math.floor(k / 26) * 9 + ((k * 7) % 3); R(ctx, gx, gy, 3, 3, GEMS[k % GEMS.length]); R(ctx, gx, gy, 1, 1, '#ffffff'); }
+        });
+        return unit;
       }
       const history_ = { replace: (hash) => window.history.replaceState(null, '', hash ? '#' + hash : location.pathname + location.search) };
       function open(id) {
