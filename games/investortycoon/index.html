@@ -193,6 +193,12 @@
         const done = new Set([...paid, ...local]);
         const lots = [...utma.holdings, ...trump.holdings];
         const oldest = lots.reduce((m, h) => Math.max(m, h.held), 0);
+        const both = [p.accounts.utma, p.accounts.trump ?? {}];
+        const bought = both.flatMap((a) => a.lots ?? []).filter((l) => l.date <= today); // every purchase and grant, sold since or not
+        const moves = both.flatMap((a) => a.cash ?? []).filter((c) => c.date <= today && !c.quest); // deposits (+) and withdrawals (-)
+        const sold = [...utma.realized, ...trump.realized];
+        const perTicker = {};
+        for (const h of lots) perTicker[h.ticker] = (perTicker[h.ticker] ?? 0) + h.shares;
         const dividends = [...utma.dividends, ...trump.dividends].reduce((s, d) => s + d.amount, 0);
         const trophies = [
           ['🧱', 'First Share', 'Own your first share', lots.length > 0],
@@ -202,7 +208,7 @@
           ['💎', 'Diamond Hands', 'Hold a share for 30 days', oldest >= 30],
           ['🛡️', 'Iron Will', 'Hold a share for 100 days', oldest >= 100],
           ['⏳', 'Long-Term Legend', 'Hold a share for more than a year', oldest > 365],
-          ['🪙', 'Saver', 'Add your own money to the account', (p.accounts.utma.cash ?? []).some((c) => c.amount > 0 && !c.quest)],
+          ['🪙', 'Saver', 'Add your own money to the account', moves.some((c) => c.amount > 0)],
           ['🧺', 'Many Baskets', 'Own 3 different tickers', new Set(lots.map((h) => h.ticker)).size >= 3],
           ['📜', 'Scholar', 'Complete a quest', done.size >= 1],
           ['🦉', 'Sage', 'Complete every quest', QUESTS.every((q) => done.has(q.id))],
@@ -210,6 +216,22 @@
           ['🏰', 'Baron', 'Reach $5,000 net worth', total >= 5000],
           ['👑', 'Tycoon', 'Reach $10,000 net worth', total >= 10000],
           ['🚀', 'Vault Opened', 'Receive a grant in the Trump Account', trump.holdings.length > 0],
+          // From the account's own transactions: every one of these is something the player asked for and got done.
+          ['🛒', 'Deal Maker', 'Buy a share after your very first one', bought.length >= 2],
+          ['🧭', 'New Territory', 'Buy a company or fund you did not own before', new Set(bought.map((l) => l.ticker)).size >= 2],
+          ['📦', 'Fund Collector', 'Own an ETF: one share that holds hundreds of companies', lots.some((h) => market.tickers[h.ticker]?.type === 'ETF')],
+          ['📚', 'Stacker', 'Own 2 or more shares of the same thing', Object.values(perTicker).some((n) => n >= 2)],
+          ['♻️', 'Recycler', 'Buy a share with the cash in your account', bought.some((l) => l.fromCash)],
+          ['📉', 'Dip Buyer', 'Buy more of something for less than you paid before', bought.some((l) => bought.some((o) => o.ticker === l.ticker && o.date < l.date && l.cost / l.qty < o.cost / o.qty))],
+          ['📅', 'Regular Investor', 'Add money or buy shares in 3 different months', new Set([...bought.filter((l) => !l.fromCash), ...moves.filter((c) => c.amount > 0)].map((e) => e.date.slice(0, 7))).size >= 3],
+          ['🎁', 'Big Deposit', 'Add $100 or more in one go', moves.some((c) => c.amount >= 100)],
+          ['🤑', 'Reward Banked', 'Have a quest reward paid into your account', paid.size >= 1],
+          ['🧾', 'Dividend Machine', 'Collect 5 dividend payments', utma.dividends.length + trump.dividends.length >= 5],
+          ['🏷️', 'First Sale', 'Sell a share', sold.length > 0],
+          ['🎯', 'Profit Taker', 'Sell a share for more than you paid', sold.some((r) => r.proceeds > r.basis)],
+          ['🐢', 'Patient Seller', 'Sell for a long-term gain (held more than a year)', sold.some((r) => r.longTerm && r.proceeds > r.basis)],
+          ['🌾', 'Loss Harvester', 'Sell a share at a loss, which can lower your taxes', sold.some((r) => r.proceeds < r.basis)],
+          ['💸', 'Cash Out', 'Take money out of your account: it is yours, after all', moves.some((c) => c.amount < 0)],
         ];
         // Experience: learning and patience count for more than account size, so it is not just a wealth score.
         const xp = done.size * 100 + trophies.filter((t) => t[3]).length * 50 + oldest * 2 + Math.floor(total / 10);
@@ -414,7 +436,7 @@
           ${lotsTable(v.utma) || '<p>No shares yet.</p>'}
           <p style="margin-top:12px">Cash: <b>${money(v.utma.cash)}</b> <span class="small dim">(dividends and deposits waiting to be invested)</span></p>
           ${divs.length ? `<h3 style="margin-top:14px">DIVIDENDS RECEIVED</h3><table>${divs.map((d) => `<tr><td>${niceDate(d.date)}</td><td>${esc(d.ticker)}</td><td class="num up">${signed(d.amount)}</td></tr>`).join('')}</table>` : '<p class="small dim">No dividends yet. They arrive a few times a year and land in your cash automatically.</p>'}
-          ${cash.length ? `<h3 style="margin-top:14px">MONEY ADDED</h3><table>${cash.map((c) => `<tr><td>${niceDate(c.date)}</td><td>${esc(c.note ?? (c.quest ? 'Quest reward' : 'Deposit'))}</td><td class="num">${signed(c.amount)}</td></tr>`).join('')}</table>` : ''}
+          ${cash.length ? `<h3 style="margin-top:14px">MONEY IN AND OUT</h3><table>${cash.map((c) => `<tr><td>${niceDate(c.date)}</td><td>${esc(c.note ?? (c.quest ? 'Quest reward' : c.amount < 0 ? 'Withdrawal' : 'Deposit'))}</td><td class="num">${signed(c.amount)}</td></tr>`).join('')}</table>` : ''}
           ${v.utma.realized.length ? `<h3 style="margin-top:14px">SHARES SOLD</h3><table>${v.utma.realized.map((r) => `<tr><td>${niceDate(r.date)}</td><td>${+r.qty.toFixed(4)} ${esc(r.ticker)} (${r.longTerm ? 'long-term' : 'short-term'})</td><td class="num ${cls(r.proceeds - r.basis)}">${signed(r.proceeds - r.basis)}</td></tr>`).join('')}</table>` : ''}</div>
           <div class="panel"><h2>🔒 TRUMP ACCOUNT CHEST · ${money(v.trump.total)}</h2>
           <p class="small dim">A second account in your name that stays locked until the year you turn 18. It grows without tax along the way; tax is paid later, when money comes out.</p>
@@ -665,46 +687,80 @@
           <div class="ticket"><div class="small dim">PROOF OF COMPLETION</div><p class="gold" style="margin:6px 0">${esc(me.title)}</p>
             <p class="lesson">mastered <b>${esc(q.title)}</b><br><span class="small dim">${q.quiz.length}/${q.quiz.length} correct${day ? ' · ' + esc(niceDate(day)) : ''}</span></p>
             <div class="px gold" style="font-size:18px">${money(q.reward, false)} REWARD</div>
-            <p style="margin-top:10px">${paid ? 'Already paid into your account. Nice work!' : 'Show this to the Allfather, or send it to him. He adds the reward to your real account, and then it appears in your Vault.'}</p></div>
+            <p style="margin-top:10px">${paid ? 'Already paid into your account. Nice work!' : 'Copy this and text it to the Allfather. He adds the reward to your real account, and then it appears in your Vault.'}</p>${paid ? '' : sendHtml()}</div>
           ${paid ? '' : `<details class="small" style="margin-top:12px;text-align:left"><summary class="dim">For the Allfather: the ledger line</summary><p class="dim" style="margin-top:8px">Add to <b>${esc(me.id)} › utma › cash</b> in accounts.json once the money is in the real account:</p><pre style="white-space:pre-wrap;word-break:break-word;background:#0f0d18;border:2px solid var(--line);padding:10px;margin:0">${esc(line)}</pre></details>`}
-          <p style="margin-top:14px">${paid ? '' : '<button class="btn" id="copy">Copy proof to send</button> '}<button class="btn ghost" id="done">Back to quests</button></p><p id="copied" class="small up" aria-live="polite"></p></div>`;
+          <p style="margin-top:14px"><button class="btn ghost" id="done">Back to quests</button></p></div>`;
         $('#done').onclick = render;
         const mood = { talking: false, mood: 'cheer', at: performance.now() / 1000 };
         stage(el, mood);
         $('#elder').onclick = () => (mood.at = performance.now() / 1000); // tap him and he cheers again
-        if (!paid) $('#copy').onclick = async () => {
-          try { await navigator.clipboard.writeText(message); $('#copied').textContent = 'Copied! Paste it in a message to the Allfather.'; }
-          catch { $('#copied').textContent = 'Could not copy on this device: show the Allfather this screen instead.'; }
-        };
+        if (!paid) wireSend(el, message);
         window.scrollTo({ top: 0 });
+      }
+
+      /**
+       * The buttons under a proof or a ticket: copy the message, or pass it to the phone's own share sheet to text it.
+       * No phone number is ever on the page (the site is public): the player picks the Allfather from their contacts.
+       */
+      const sendHtml = () => `<p style="margin-top:12px"><button class="btn" data-send="copy">Copy to text</button>${navigator.share ? ' <button class="btn" data-send="share">Send ▶</button>' : ''}</p><p data-sent class="small up" aria-live="polite"></p>`;
+      function wireSend(root, message) {
+        const said = $('[data-sent]', root);
+        $('[data-send=copy]', root).onclick = async () => {
+          blip([660, 880]);
+          try { await navigator.clipboard.writeText(message); said.textContent = 'Copied! Paste it in a text to the Allfather.'; }
+          catch { said.textContent = 'Could not copy on this device: show the Allfather this screen instead.'; }
+        };
+        const share = $('[data-send=share]', root);
+        if (share) share.onclick = () => navigator.share({ text: message }).catch(() => {}); // closing the sheet is not an error
       }
 
       function shop(el, v) {
         const rows = (ledger.watch ?? []).map((t) => ({ t, s: market.tickers[t] })).filter((r) => r.s?.closes?.length);
         const owned = (t) => [...v.utma.holdings, ...v.trump.holdings].filter((h) => h.ticker === t).reduce((s, h) => s + h.shares, 0);
+        const held = [...new Set(v.utma.holdings.filter((h) => h.shares >= 1).map((h) => h.ticker))];
         el.innerHTML = `<div class="panel"><h2>🛒 THE MARKET</h2><p class="small dim">A few companies and funds you might know. Prices are the latest close; the change is over the last month or so. Want something else on the list? Ask the Allfather.</p>
           <div class="scroll"><table><tr><th>Ticker</th><th class="num">Price</th><th class="num">Change</th><th class="num">You own</th><th class="num">Your cash buys</th></tr>
           ${rows.map(({ t, s }) => { const last = s.closes.at(-1)[1], first = s.closes[0][1], ch = last / first - 1; return `<tr><td><b>${esc(t)}</b><br><span class="small dim">${esc(s.name)}</span></td><td class="num">${money(last)}</td><td class="num ${cls(ch)}">${pct(ch)}</td><td class="num">${owned(t) ? +owned(t).toFixed(4) : '-'}</td><td class="num">${Math.floor(v.utma.cash / last)} shares</td></tr>`; }).join('')}</table></div></div>
-          <div class="panel"><h2>🎟️ TRADE TICKET</h2><p class="small dim">You are the boss of your portfolio. Decide what you want, make a ticket, and bring it to the Allfather. He places the real trade in your UTMA.</p>
-            <label>I want to <select id="tt-kind"><option value="buy">buy shares</option><option value="add">add money to my account</option></select></label>
+          <div class="panel"><h2>🎟️ TRADE TICKET</h2><p class="small dim">You are the boss of your portfolio. Decide what you want, make a ticket, and text it to the Allfather. He places the real trade in your UTMA.</p>
+            <label>I want to <select id="tt-kind"><option value="buy">buy shares</option><option value="add">add money to my account</option>${held.length ? '<option value="sell">sell shares</option>' : ''}<option value="out">take money out</option></select></label>
             <label id="tt-tick-l">Which one <select id="tt-tick">${rows.map(({ t }) => `<option>${esc(t)}</option>`).join('')}</select></label>
+            <label id="tt-sell-l" hidden>Which one <select id="tt-sell">${held.map((t) => `<option>${esc(t)}</option>`).join('')}</select></label>
             <label id="tt-qty-l">How many shares <input id="tt-qty" type="number" min="1" step="1" value="1" /></label>
             <label id="tt-amt-l" hidden>How much ($) <input id="tt-amt" type="number" min="1" step="1" value="20" /></label>
+            <label id="tt-why-l">Why (optional) <input id="tt-why" type="text" maxlength="80" placeholder="my reason" /></label>
             <div><button class="btn" id="tt-make">Make ticket</button></div><div id="tt-out"></div></div>`;
         const kind = $('#tt-kind');
-        kind.onchange = () => { const buy = kind.value === 'buy'; $('#tt-tick-l').hidden = $('#tt-qty-l').hidden = !buy; $('#tt-amt-l').hidden = buy; };
+        kind.onchange = () => { const k = kind.value; $('#tt-tick-l').hidden = k !== 'buy'; $('#tt-sell-l').hidden = k !== 'sell'; $('#tt-qty-l').hidden = k !== 'buy' && k !== 'sell'; $('#tt-amt-l').hidden = k !== 'add' && k !== 'out'; };
         $('#tt-make').onclick = () => {
           blip([523, 784]);
-          let body;
+          const qty = Math.max(1, Math.round(+$('#tt-qty').value || 1)), amt = Math.max(1, Math.round(+$('#tt-amt').value || 1)), why = $('#tt-why').value.trim();
+          let head, note, text; // the ticket's big line, its explanation (HTML), and the same in plain words for the message
           if (kind.value === 'buy') {
-            const t = $('#tt-tick').value, qty = Math.max(1, Math.round(+$('#tt-qty').value || 1)), price = market.tickers[t].closes.at(-1)[1], cost = qty * price, short = cost - v.utma.cash;
-            body = `<div class="px" style="font-size:14px">BUY ${qty} × ${esc(t)}</div><p style="margin-top:10px">About <b>${money(cost)}</b> at the latest price of ${money(price)} a share.</p>
-              <p class="small">${short > 0 ? `Your cash is ${money(v.utma.cash)}, so you need <b>${money(short)}</b> more. Ways to get it: quest rewards, birthday or holiday money, or your own savings.` : `Your cash of ${money(v.utma.cash)} covers it.`}</p>`;
+            const t = $('#tt-tick').value, price = market.tickers[t].closes.at(-1)[1], cost = qty * price, short = cost - v.utma.cash;
+            head = `BUY ${qty} × ${t}`;
+            text = `About ${money(cost)} at the latest price of ${money(price)} a share. ${short > 0 ? `Cash in the account is ${money(v.utma.cash)}, so ${money(short)} more is needed.` : `Cash in the account (${money(v.utma.cash)}) covers it.`}`;
+            note = `<p style="margin-top:10px">About <b>${money(cost)}</b> at the latest price of ${money(price)} a share.</p><p class="small">${short > 0 ? `Your cash is ${money(v.utma.cash)}, so you need <b>${money(short)}</b> more. Ways to get it: quest rewards, birthday or holiday money, or your own savings.` : `Your cash of ${money(v.utma.cash)} covers it.`}</p>`;
+          } else if (kind.value === 'sell') {
+            const t = $('#tt-sell').value, mine = v.utma.holdings.filter((h) => h.ticker === t).sort((a, b) => a.date.localeCompare(b.date));
+            const have = mine.reduce((n, h) => n + h.shares, 0), n = Math.min(qty, Math.floor(have) || 1), price = mine[0].price ?? mine[0].value / mine[0].shares;
+            const gain = n * (price - mine[0].basis / mine[0].shares), term = mine[0].longTerm ? 'long-term' : 'short-term';
+            head = `SELL ${n} × ${t}`;
+            text = `About ${money(n * price)} at ${money(price)} a share: a ${term} ${gain >= 0 ? 'gain' : 'loss'} of about ${money(Math.abs(gain))} against the oldest lot.`;
+            note = `<p style="margin-top:10px">About <b>${money(n * price)}</b> at ${money(price)} a share.</p><p class="small">That would be a <b>${term} ${gain >= 0 ? 'gain' : 'loss'}</b> of about <b class="${cls(gain)}">${money(Math.abs(gain))}</b> (oldest shares are sold first). ${gain >= 0 ? 'A gain wakes the Tax Dragon: it counts as income this year.' : 'Selling at a loss is called harvesting a loss: it can cancel out other gains at tax time.'} The money lands in your cash.</p>`;
+          } else if (kind.value === 'add') {
+            head = `ADD ${money(amt, false)}`;
+            text = 'From my own money into my account, as cash ready to invest.';
+            note = `<p style="margin-top:10px">From my own money into my account. It becomes cash ready to invest.</p>`;
           } else {
-            const amt = Math.max(1, Math.round(+$('#tt-amt').value || 1));
-            body = `<div class="px" style="font-size:14px">ADD ${money(amt, false)}</div><p style="margin-top:10px">From my own money into my account. It becomes cash ready to invest.</p>`;
+            const short = amt - v.utma.cash;
+            head = `TAKE OUT ${money(amt, false)}`;
+            text = `Cash in the account is ${money(v.utma.cash)}${short > 0 ? `, so shares would have to be sold for the other ${money(short)}` : ''}.`;
+            note = `<p style="margin-top:10px">Out of my account, to spend on something for me.</p><p class="small">${short > 0 ? `Your cash is ${money(v.utma.cash)}, so shares would have to be sold to cover the other <b>${money(short)}</b>. ` : ''}Money you take out stops growing: check the Time Machine to see what it could have become.</p>`;
           }
-          $('#tt-out').innerHTML = `<div class="ticket"><div class="small dim">TRADE TICKET · ${esc(niceDate(today))}</div><p class="gold" style="margin:6px 0">${esc(me.title)} requests:</p>${body}<p class="small dim">Show this to the Allfather.</p></div>`;
+          const message = `TRADE REQUEST from ${me.title} (${niceDate(today)}): ${head}. ${text}${why ? ` Why: ${why}` : ''}`;
+          $('#tt-out').innerHTML = `<div class="ticket"><div class="small dim">TRADE TICKET · ${esc(niceDate(today))}</div><p class="gold" style="margin:6px 0">${esc(me.title)} requests:</p><div class="px" style="font-size:14px">${esc(head)}</div>${note}
+            ${why ? `<p class="small">Why: ${esc(why)}</p>` : ''}<p class="small dim">Copy this and text it to the Allfather. He places the real trade.</p>${sendHtml()}</div>`;
+          wireSend($('#tt-out'), message);
         };
       }
 

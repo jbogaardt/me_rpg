@@ -12,6 +12,7 @@ import path from 'node:path';
 
 interface Series {
   name: string;
+  type: string; // 'EQUITY', 'ETF'...: the Fund Collector trophy asks for an ETF
   closes: [string, number][];
   dividends: [string, number][];
   splits: [string, number][];
@@ -54,7 +55,7 @@ async function fetchSeries(ticker: string, since: string): Promise<Series> {
   const body = (await res.json()) as {
     chart: {
       result?: {
-        meta: { gmtoffset: number; longName?: string; shortName?: string };
+        meta: { gmtoffset: number; longName?: string; shortName?: string; instrumentType?: string };
         timestamp?: number[];
         events?: {
           dividends?: Record<string, { amount: number; date: number }>;
@@ -75,6 +76,7 @@ async function fetchSeries(ticker: string, since: string): Promise<Series> {
   const byDate = <T>(rows: [string, T][]) => rows.sort((a, b) => a[0].localeCompare(b[0]));
   return {
     name: r.meta.longName ?? r.meta.shortName ?? ticker,
+    type: r.meta.instrumentType ?? 'EQUITY',
     closes,
     dividends: byDate(Object.values(r.events?.dividends ?? {}).map((d) => [day(d.date, off), d.amount])),
     splits: byDate(Object.values(r.events?.splits ?? {}).map((s) => [day(s.date, off), s.numerator / s.denominator])),
