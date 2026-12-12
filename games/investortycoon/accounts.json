@@ -1,0 +1,56 @@
+{
+  "rules": {
+    "taxYear": 2026,
+    "shield": 1350,
+    "childRate": 0.1,
+    "parentRate": 0.15
+  },
+  "watch": ["COST", "VOO", "AAPL", "MSFT", "DIS", "NKE", "RBLX", "MCD"],
+  "players": [
+    {
+      "id": "robert",
+      "name": "Robert",
+      "title": "Robert the Conqueror",
+      "motto": "Conquers markets one share at a time",
+      "color": "#d94a3d",
+      "accounts": {
+        "utma": {
+          "lots": [{ "ticker": "COST", "qty": 1, "cost": 1077.06, "date": "2026-12-01" }],
+          "sales": [],
+          "cash": []
+        },
+        "trump": { "lots": [], "sales": [], "cash": [] }
+      }
+    },
+    {
+      "id": "charles",
+      "name": "Charles",
+      "title": "Charles the Great",
+      "motto": "Builds an empire that pays dividends",
+      "color": "#3d7dd9",
+      "accounts": {
+        "utma": {
+          "lots": [{ "ticker": "COST", "qty": 1, "cost": 1077.06, "date": "2026-12-01" }],
+          "sales": [],
+          "cash": []
+        },
+        "trump": { "lots": [], "sales": [], "cash": [] }
+      }
+    },
+    {
+      "id": "elisabeth",
+      "name": "Elisabeth",
+      "title": "Elisabeth the Magnificent",
+      "motto": "Her treasury grows while she sleeps",
+      "color": "#a45bd6",
+      "accounts": {
+        "utma": {
+          "lots": [{ "ticker": "COST", "qty": 1, "cost": 1077.06, "date": "2026-12-01" }],
+          "sales": [],
+          "cash": []
+        },
+        "trump": { "lots": [], "sales": [], "cash": [] }
+      }
+    }
+  ]
+}

@@ -15,3 +15,5 @@ skills-lock.json
 *.html
 *.md
 games/**/*.js
+# Written by tools/investorTycoon.ts (compact on purpose)
+games/investortycoon/market.json

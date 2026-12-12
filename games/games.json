@@ -26,5 +26,12 @@
     "blurb": "Dropped on a random street somewhere on Earth: walk around in Street View, look for clues and pin where you think you are. Unlimited rounds, take turns on one device or play online with up to four.",
     "status": "playable",
     "image": "globetrotters/title.jpg"
+  },
+  {
+    "slug": "investortycoon",
+    "title": "Investor Tycoon",
+    "blurb": "Three young legends grow real fortunes: watch your shares, dividends and net worth as a retro kingdom, learn how investing and taxes work, and complete quests for rewards.",
+    "status": "playable",
+    "image": "investortycoon/title.jpg"
   }
 ]

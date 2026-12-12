@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: '40 22 * * 1-5' # weekdays after the US market close, so Investor Tycoon's prices are a day old at most
 
 permissions:
   contents: read
@@ -27,6 +29,8 @@ jobs:
         env:
           ONNXRUNTIME_NODE_INSTALL_CUDA: skip # its GPU binaries download 404s; the game never uses them
       - run: npm run verify # never publish a build that fails lint, types, tests or the map checks
+      - run: npm run tycoon:market # fresh prices for games/investortycoon; a failed fetch keeps the committed file
+        continue-on-error: true
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
