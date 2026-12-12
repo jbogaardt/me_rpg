@@ -136,10 +136,12 @@ export function trophiesFor({ utma, trump, accounts, market, today, classes, don
   add('Learning', '🔮', 'Mastermind', 'Complete 20 quests', done.size >= 20);
   add('Learning', '🗝️', 'Loremaster', 'Complete 35 quests', done.size >= 35);
   add('Learning', '🌠', 'Grandmaster', 'Complete 50 quests', done.size >= 50);
+  add('Learning', '🏛️', 'Oracle', 'Complete 75 quests', done.size >= 75);
   add('Learning', '🦉', 'Sage', 'Complete every quest', done.size >= questCount);
   add('Learning', '🤑', 'Reward Banked', 'Have a quest reward paid into your account', paid.size >= 1);
   add('Learning', '💵', 'Paid to Learn', 'Earn $10 of quest rewards', rewardsPaid >= 10);
   add('Learning', '🏅', 'Professor', 'Earn $25 of quest rewards', rewardsPaid >= 25);
   add('Learning', '🎖️', 'Dean', 'Earn $50 of quest rewards', rewardsPaid >= 50);
+  add('Learning', '💯', 'Hundred-Dollar Mind', 'Earn $100 of quest rewards', rewardsPaid >= 100);
   return out;
 }
