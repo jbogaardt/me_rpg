@@ -157,6 +157,13 @@
             { q: 'When can money come out of the Trump Account?', a: ['Any time', 'Never', 'Not before the year you turn 18'], right: 2, why: 'It is a locked chest for the long run.' }] },
       ];
 
+      /** Quests finished on this device, as {id: 'YYYY-MM-DD'} (an older save was a plain list of ids, with no dates). */
+      function doneDates(playerId) {
+        const saved = store.get('quests:' + playerId, {});
+        return Array.isArray(saved) ? Object.fromEntries(saved.map((id) => [id, ''])) : saved;
+      }
+      const localDay = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+
       const MILESTONES = [1000, 1250, 1500, 2000, 2500, 3500, 5000, 7500, 10000, 15000, 25000, 50000, 100000];
 
       let ledger, market, today;
@@ -173,7 +180,8 @@
         const prev = hist.length > 1 ? hist[hist.length - 2].total : utma.total;
         const tax = taxPicture(utma, ledger.rules, Number(today.slice(0, 4)));
         const paid = new Set([...(p.accounts.utma.cash ?? []), ...(p.accounts.trump?.cash ?? [])].filter((c) => c.quest).map((c) => c.quest));
-        const local = new Set(store.get('quests:' + p.id, []));
+        const when = doneDates(p.id); // quest id -> the day it was finished on this device
+        const local = new Set(Object.keys(when));
         const done = new Set([...paid, ...local]);
         const lots = [...utma.holdings, ...trump.holdings];
         const oldest = lots.reduce((m, h) => Math.max(m, h.held), 0);
@@ -197,7 +205,7 @@
         ];
         // Experience: learning and patience count for more than account size, so it is not just a wealth score.
         const xp = done.size * 100 + trophies.filter((t) => t[3]).length * 50 + oldest * 2 + Math.floor(total / 10);
-        return { p, utma, trump, put, total, hist, day: utma.total - prev, tax, paid, local, done, oldest, dividends, trophies, xp, lv: levelOf(xp) };
+        return { p, utma, trump, put, total, hist, day: utma.total - prev, tax, paid, local, when, done, oldest, dividends, trophies, xp, lv: levelOf(xp) };
       }
 
       // ---- Pixel art
@@ -437,7 +445,7 @@
             const done = v.done.has(q.id), paid = v.paid.has(q.id);
             return `<div class="card ${done ? 'done' : ''}"><h3>${q.icon} ${esc(q.title)}</h3>
               <span class="tag ${paid ? 'ok' : 'wait'}">${paid ? money(q.reward, false) + ' PAID' : done ? money(q.reward, false) + ' REWARD: SHOW DAD' : money(q.reward, false) + ' REWARD'}</span><span class="tag ${done ? 'ok' : ''}">${done ? 'COMPLETE' : '+100 XP'}</span><br>
-              <button class="btn ${done ? 'ghost' : ''}" data-quest="${q.id}">${done ? 'Read again' : 'Start quest'}</button></div>`;
+              <button class="btn ${done ? 'ghost' : ''}" data-quest="${q.id}">${done ? 'Read again' : 'Start quest'}</button>${done && !paid ? ` <button class="btn" data-proof="${q.id}">Show proof</button>` : ''}</div>`;
           }).join('')}</div></div>
           <div class="panel" id="machine"><h2>⏰ THE TIME MACHINE</h2><p class="small dim">See what compounding could do. What if you kept adding a little every month?</p>
             <label>Start with <input id="tm-start" type="number" min="0" step="50" value="${Math.round(v.total)}" /></label>
@@ -445,6 +453,7 @@
             <label>For how many years <input id="tm-years" type="number" min="1" max="60" value="30" /></label>
             <label>Growth per year <select id="tm-rate"><option value="0.04">4% (cautious)</option><option value="0.07" selected>7% (stock market, long-run average after inflation)</option><option value="0.1">10% (stock market, long-run average)</option></select></label>
             <div id="tm-out"></div></div>`;
+        el.querySelectorAll('[data-proof]').forEach((b) => (b.onclick = () => { blip([523, 784]); showProof(el, QUESTS.find((q) => q.id === b.dataset.proof), v.when[b.dataset.proof], false); }));
         el.querySelectorAll('[data-quest]').forEach((b) => (b.onclick = () => playQuest(el, QUESTS.find((q) => q.id === b.dataset.quest), v)));
         const run = () => {
           const start = Math.max(0, +$('#tm-start').value || 0), monthly = Math.max(0, +$('#tm-month').value || 0), years = Math.min(60, Math.max(1, Math.round(+$('#tm-years').value || 1))), rate = +$('#tm-rate').value;
@@ -485,16 +494,35 @@
         };
         const finish = () => {
           const first = !v.done.has(q.id);
-          if (first) store.set('quests:' + me.id, [...v.local, q.id]);
+          const day = first ? localDay() : v.when[q.id];
+          if (first) store.set('quests:' + me.id, { ...v.when, [q.id]: day });
           blip([523, 659, 784, 1047]);
           if (first) toast(`QUEST COMPLETE!<br>+100 XP`);
-          const paid = v.paid.has(q.id);
-          el.innerHTML = `<div class="panel" style="text-align:center"><h2>${q.icon} QUEST COMPLETE</h2><p class="lesson">${esc(me.title)} has mastered<br><b>${esc(q.title)}</b></p>
-            <div class="ticket"><div class="px gold" style="font-size:18px">${money(q.reward, false)} REWARD</div><p style="margin-top:10px">${paid ? 'Already paid into your account. Nice work!' : 'Show this screen to Dad. He will add it to your real account, and it will appear in your Vault.'}</p></div>
-            <p style="margin-top:14px"><button class="btn" id="done">Back to quests</button></p></div>`;
-          $('#done').onclick = render;
+          showProof(el, q, day, v.paid.has(q.id));
         };
         draw();
+        window.scrollTo({ top: 0 });
+      }
+
+      /**
+       * The proof of completion a player shows or sends to Dad: who, which quest, when, and the exact ledger line that
+       * pays it. It is an honour-system receipt (the page has no server to sign it), so Dad is the check.
+       */
+      function showProof(el, q, day, paid) {
+        const line = `{ "date": "${day || localDay()}", "amount": ${q.reward}, "note": "Quest: ${q.title}", "quest": "${q.id}" }`;
+        const message = `QUEST COMPLETE: ${me.title} finished "${q.title}" (${q.quiz.length}/${q.quiz.length} correct)${day ? ' on ' + niceDate(day) : ''}. Reward: ${money(q.reward, false)}.\nLedger line for ${me.id} > utma > cash:\n${line}`;
+        el.innerHTML = `<div class="panel" style="text-align:center"><h2>${q.icon} QUEST COMPLETE</h2>
+          <div class="ticket"><div class="small dim">PROOF OF COMPLETION</div><p class="gold" style="margin:6px 0">${esc(me.title)}</p>
+            <p class="lesson">mastered <b>${esc(q.title)}</b><br><span class="small dim">${q.quiz.length}/${q.quiz.length} correct${day ? ' · ' + esc(niceDate(day)) : ''}</span></p>
+            <div class="px gold" style="font-size:18px">${money(q.reward, false)} REWARD</div>
+            <p style="margin-top:10px">${paid ? 'Already paid into your account. Nice work!' : 'Show this to Dad, or send it to him. He adds the reward to your real account, and then it appears in your Vault.'}</p></div>
+          ${paid ? '' : `<details class="small" style="margin-top:12px;text-align:left"><summary class="dim">For Dad: the ledger line</summary><p class="dim" style="margin-top:8px">Add to <b>${esc(me.id)} › utma › cash</b> in accounts.json once the money is in the real account:</p><pre style="white-space:pre-wrap;word-break:break-word;background:#0f0d18;border:2px solid var(--line);padding:10px;margin:0">${esc(line)}</pre></details>`}
+          <p style="margin-top:14px">${paid ? '' : '<button class="btn" id="copy">Copy proof to send</button> '}<button class="btn ghost" id="done">Back to quests</button></p><p id="copied" class="small up" aria-live="polite"></p></div>`;
+        $('#done').onclick = render;
+        if (!paid) $('#copy').onclick = async () => {
+          try { await navigator.clipboard.writeText(message); $('#copied').textContent = 'Copied! Paste it in a message to Dad.'; }
+          catch { $('#copied').textContent = 'Could not copy on this device: show Dad this screen instead.'; }
+        };
         window.scrollTo({ top: 0 });
       }
 

@@ -7,7 +7,7 @@ A single read-only page (`index.html`, no build step) where three young investor
 The repo and site are public. `accounts.json` holds only what the owner chose to publish: first names, and per account (`utma`, `trump`) the **lots** (`ticker`, `qty`, `cost`, `date`, optional `fromCash`), **sales** (`ticker`, `qty` in shares as of the sale date, `proceeds`, `date`) and **cash** entries (`date`, `amount`, optional `note`, optional `quest`). Never add account numbers, surnames, birth dates, brokers or anything else identifying; `tools/investorTycoon.test.ts` refuses unknown lot fields. The owner places every real trade and then pushes the matching entry; the page never trades.
 
 - A lot is assumed paid for from outside (a gift straight into a share) unless `fromCash` is true, in which case its cost comes out of the account's cash.
-- A quest reward is paid by adding a cash entry with `"quest": "<quest id>"`; the page then shows that quest as paid on every device.
+- A quest reward is paid by adding a cash entry with `"quest": "<quest id>"`; the page then shows that quest as paid on every device. The player brings a **proof of completion** (`showProof`: who, which quest, the day, and that exact ledger line, with a copy button to send it). It is an honour-system receipt, since a page with no server cannot sign anything; the owner is the check.
 - `rules` holds the tax year's kiddie-tax numbers (`shield`, `childRate`, `parentRate`): update them each year. `watch` is the Market tab's list.
 
 ## Everything else is calculated
@@ -20,4 +20,4 @@ The repo and site are public. `accounts.json` holds only what the owner chose to
 
 ## The game layer
 
-Tabs: Kingdom (net worth, block pile scene, milestone, chart), Vault (lots, dividends, cash, the Trump Account chest), Tax Dragon, Quests (lessons with a quiz, `QUESTS` in `index.html`, each with a cash `reward` the owner pays, plus the compounding Time Machine), Market (watch list and a trade ticket to show Dad) and Trophies. XP rewards learning and patience more than account size (`picture`). Only quest progress is stored on the device, under `investortycoon:quests:<player>`; `#<player id>` opens a hero directly.
+Tabs: Kingdom (net worth, block pile scene, milestone, chart), Vault (lots, dividends, cash, the Trump Account chest), Tax Dragon, Quests (lessons with a quiz, `QUESTS` in `index.html`, each with a cash `reward` the owner pays, plus the compounding Time Machine), Market (watch list and a trade ticket to show Dad) and Trophies. XP rewards learning and patience more than account size (`picture`). Only quest progress is stored on the device, under `investortycoon:quests:<player>` (quest id to the day it was finished); `#<player id>` opens a hero directly.
