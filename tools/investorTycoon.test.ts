@@ -35,6 +35,32 @@ interface Ledger {
 }
 const L = raw as Ledger;
 
+interface Trophy {
+  group: string;
+  icon: string;
+  name: string;
+  how: string;
+  has: boolean;
+}
+interface Quest {
+  id: string;
+  chapter: string;
+  pic?: string;
+  title: string;
+  reward: number;
+  cards: string[];
+  quiz: { q: string; a: string[]; right: number; why: string }[];
+}
+// @ts-expect-error a plain-script module of the gallery page (no types)
+import * as rawTrophies from '../games/investortycoon/trophies.js';
+// @ts-expect-error a plain-script module of the gallery page (no types)
+import * as rawQuests from '../games/investortycoon/quests.js';
+const T = rawTrophies as {
+  trophiesFor(input: Record<string, unknown>): Trophy[];
+  classOf(ticker: string, market: unknown, overrides?: Record<string, string>): string;
+};
+const { QUESTS } = rawQuests as { QUESTS: Quest[] };
+
 const market = {
   tickers: {
     ABC: {
@@ -149,6 +175,88 @@ describe('investor tycoon data', () => {
         for (const c of a.cash ?? []) expect(c.date).toMatch(date);
       }
       expect(Number.isFinite(L.valueAccount(p.accounts.utma ?? {}, prices, prices.asOf).total)).toBe(true);
+    }
+  });
+});
+
+describe('investor tycoon trophies', () => {
+  const prices = {
+    tickers: {
+      VOO: { type: 'ETF', closes: [['2026-01-02', 100]] },
+      BND: { type: 'ETF', closes: [['2026-01-02', 70]] },
+    },
+  };
+  const won = (account: Account, extra: Record<string, unknown> = {}) => {
+    const empty = L.valueAccount({}, prices, '2026-06-01');
+    const all = T.trophiesFor({
+      utma: L.valueAccount(account, prices, '2026-06-01'),
+      trump: empty,
+      accounts: [account, {}],
+      market: prices,
+      today: '2026-06-01',
+      done: new Set(),
+      paid: new Set(),
+      questCount: QUESTS.length,
+      rewardsPaid: 0,
+      ...extra,
+    });
+    return { all, names: all.filter((t) => t.has).map((t) => t.name) };
+  };
+
+  it('has dozens of trophies with unique names', () => {
+    const { all } = won({});
+    expect(all.length).toBeGreaterThanOrEqual(60);
+    expect(new Set(all.map((t) => t.name)).size).toBe(all.length);
+    expect(all.filter((t) => t.has)).toEqual([]);
+  });
+
+  it('gives deposit trophies by the cumulative cash deposited, not counting quest rewards or share gifts', () => {
+    const account: Account = {
+      lots: [{ ticker: 'VOO', qty: 1, cost: 5000, date: '2026-01-02' }],
+      cash: [
+        { date: '2026-01-10', amount: 30 },
+        { date: '2026-02-10', amount: 25 },
+        { date: '2026-02-11', amount: 500, quest: 'share' },
+        { date: '2026-03-01', amount: -10 },
+      ],
+    };
+    const { names } = won(account);
+    expect(names).toEqual(expect.arrayContaining(['Saver', 'Wood Saver', 'Stone Saver', 'Copper Saver']));
+    expect(names).not.toContain('Iron Saver');
+    expect(names).toContain('Cash Out');
+  });
+
+  it('knows a bond fund from a stock fund', () => {
+    expect(T.classOf('BND', prices)).toBe('bond');
+    expect(T.classOf('VOO', prices)).toBe('broad');
+    expect(T.classOf('XYZ', prices, { XYZ: 'bond' })).toBe('bond');
+    const { names } = won({
+      lots: [
+        { ticker: 'VOO', qty: 1, cost: 90, date: '2026-01-02' },
+        { ticker: 'BND', qty: 1, cost: 70, date: '2026-01-02' },
+      ],
+    });
+    expect(names).toEqual(
+      expect.arrayContaining(['Fund Collector', 'Whole Market', 'Bond Baron', 'Balanced', 'Sprout']),
+    );
+  });
+});
+
+describe('investor tycoon quests', () => {
+  it('has dozens of well-formed quests', () => {
+    expect(QUESTS.length).toBeGreaterThanOrEqual(24);
+    expect(new Set(QUESTS.map((q) => q.id)).size).toBe(QUESTS.length);
+    const page = fs.readFileSync(path.resolve(import.meta.dirname, '../games/investortycoon/index.html'), 'utf8');
+    for (const q of QUESTS) {
+      expect(q.cards.length).toBeGreaterThanOrEqual(3);
+      expect(q.quiz.length).toBeGreaterThanOrEqual(3);
+      expect(q.reward).toBeGreaterThan(0);
+      for (const item of q.quiz) {
+        expect(item.a.length).toBe(3);
+        expect(item.a[item.right]).toBeDefined();
+      }
+      // every quest has a moving picture drawn for it
+      expect(page).toContain(`        ${q.pic ?? q.id}(ctx, t) {`);
     }
   });
 });

@@ -1,0 +1,142 @@
+// Investor Tycoon's trophies: pure rules over an account's picture (no DOM), tested in tools/investorTycoon.test.ts.
+// Nearly every trophy is earned by something real in the ledger (a deposit, a purchase, a sale, time held), so a
+// pushed entry is what unlocks it. Each is { group, icon, name, how, has }.
+
+// What kind of thing a well-known fund is. A ticker not listed here is a plain 'fund' when the market file says it is
+// an ETF, and otherwise a 'stock'; accounts.json can name others in `classes` ({ "TICKER": "bond" }).
+const FUNDS = {
+  broad: ['VOO', 'SPY', 'IVV', 'SPLG', 'VTI', 'ITOT', 'SCHB', 'SCHX', 'VV'],
+  bond: ['BND', 'AGG', 'SCHZ', 'TLT', 'IEF', 'SHY', 'GOVT', 'VGIT', 'VGSH', 'BSV', 'BIV', 'LQD', 'VCIT', 'HYG', 'TIP', 'VTIP', 'MUB', 'SGOV', 'BIL', 'BNDX'],
+  world: ['VXUS', 'IXUS', 'VEA', 'IEFA', 'EFA', 'VWO', 'IEMG', 'EEM', 'VT', 'VEU', 'SCHF'],
+  small: ['IWM', 'VB', 'IJR', 'SCHA', 'VBR', 'VTWO'],
+  dividend: ['SCHD', 'VYM', 'VIG', 'DGRO', 'DVY', 'SDY', 'NOBL'],
+  property: ['VNQ', 'SCHH', 'IYR', 'XLRE'],
+  gold: ['GLD', 'IAU', 'GLDM', 'SLV'],
+  tech: ['QQQ', 'QQQM', 'VGT', 'XLK'],
+};
+
+export function classOf(ticker, market, overrides = {}) {
+  if (overrides[ticker]) return overrides[ticker];
+  for (const [kind, list] of Object.entries(FUNDS)) if (list.includes(ticker)) return kind;
+  return market.tickers?.[ticker]?.type === 'ETF' ? 'fund' : 'stock';
+}
+
+/** Cash paid in from outside (not quest rewards, not dividends): the total, how many times, and in which months. */
+export function deposits(accounts, today) {
+  const ins = accounts.flatMap((a) => a.cash ?? []).filter((c) => c.date <= today && !c.quest && c.amount > 0);
+  return { total: ins.reduce((s, c) => s + c.amount, 0), count: ins.length, biggest: Math.max(0, ...ins.map((c) => c.amount)), months: new Set(ins.map((c) => c.date.slice(0, 7))) };
+}
+
+const DEPOSIT_TIERS = [[10, '🪵', 'Wood'], [25, '🪨', 'Stone'], [50, '🟤', 'Copper'], [100, '⚙️', 'Iron'], [250, '🟡', 'Gold'], [500, '🟢', 'Emerald'], [1000, '💠', 'Diamond'], [2500, '🟣', 'Obsidian'], [5000, '⬛', 'Netherite']];
+const WORTH_TIERS = [[1000, '🏦', 'Four Figures'], [1500, '🏠', 'Homesteader'], [2500, '🏡', 'Landowner'], [5000, '🏰', 'Baron'], [10000, '👑', 'Tycoon'], [25000, '🗼', 'Magnate'], [50000, '🌆', 'Mogul'], [100000, '🌍', 'Six Figures']];
+const usd = (n) => '$' + n.toLocaleString('en-US');
+
+/**
+ * Every trophy for one player. `utma`/`trump` are valueAccount views, `accounts` the two raw ledger accounts,
+ * `done`/`paid` the sets of finished and paid quest ids, `questCount` how many quests exist.
+ */
+export function trophiesFor({ utma, trump, accounts, market, today, classes, done, paid, questCount, rewardsPaid }) {
+  const lots = [...utma.holdings, ...trump.holdings];
+  const bought = accounts.flatMap((a) => a.lots ?? []).filter((l) => l.date <= today);
+  const outs = accounts.flatMap((a) => a.cash ?? []).filter((c) => c.date <= today && !c.quest && c.amount < 0);
+  const sold = [...utma.realized, ...trump.realized];
+  const divs = [...utma.dividends, ...trump.dividends];
+  const divTotal = divs.reduce((s, d) => s + d.amount, 0);
+  const dep = deposits(accounts, today);
+  const total = utma.total + trump.total;
+  const growth = utma.unrealized + trump.unrealized;
+  const oldest = lots.reduce((m, h) => Math.max(m, h.held), 0);
+  const shares = lots.reduce((s, h) => s + h.shares, 0);
+  const perTicker = {};
+  for (const h of lots) perTicker[h.ticker] = (perTicker[h.ticker] ?? 0) + h.shares;
+  const tickers = Object.keys(perTicker);
+  const kinds = new Set(tickers.map((t) => classOf(t, market, classes)));
+  const isFund = (k) => k !== 'stock';
+  const best = lots.reduce((m, h) => Math.max(m, h.basis ? h.gain / h.basis : 0), 0);
+  const worst = lots.reduce((m, h) => Math.min(m, h.basis ? h.gain / h.basis : 0), 0);
+  const buyMonths = new Set([...bought.filter((l) => !l.fromCash).map((l) => l.date.slice(0, 7)), ...dep.months]);
+  const out = [];
+  const add = (group, icon, name, how, has) => out.push({ group, icon, name, how, has: !!has });
+
+  // What you own
+  add('Collection', '🧱', 'First Share', 'Own your first share', lots.length > 0);
+  add('Collection', '📚', 'Stacker', 'Own 2 or more shares of the same thing', Object.values(perTicker).some((n) => n >= 2));
+  add('Collection', '🖐️', 'High Five', 'Own 5 shares in all', shares >= 5);
+  add('Collection', '🔟', 'Double Digits', 'Own 10 shares in all', shares >= 10);
+  add('Collection', '🧺', 'Many Baskets', 'Own 3 different tickers', tickers.length >= 3);
+  add('Collection', '🎒', 'Collector', 'Own 5 different tickers', tickers.length >= 5);
+  add('Collection', '🗃️', 'Curator', 'Own 10 different tickers', tickers.length >= 10);
+  add('Collection', '📦', 'Fund Collector', 'Own an ETF: one share that holds hundreds of companies', [...kinds].some(isFund));
+  add('Collection', '🇺🇸', 'Whole Market', 'Own a fund that tracks the whole US market or the S&P 500', kinds.has('broad'));
+  add('Collection', '📜', 'Bond Baron', 'Own a bond fund: fixed income that pays you interest', kinds.has('bond'));
+  add('Collection', '🌐', 'World Traveler', 'Own an international fund', kinds.has('world'));
+  add('Collection', '🐜', 'Small but Mighty', 'Own a small-company fund', kinds.has('small'));
+  add('Collection', '🌳', 'Dividend Orchard', 'Own a dividend fund', kinds.has('dividend'));
+  add('Collection', '🏘️', 'Landlord', 'Own a real estate fund', kinds.has('property'));
+  add('Collection', '⛏️', 'Gold Miner', 'Own a gold or silver fund', kinds.has('gold'));
+  add('Collection', '🤖', 'Tech Wizard', 'Own a technology fund', kinds.has('tech'));
+  add('Collection', '⚖️', 'Balanced', 'Own stocks (or stock funds) and a bond fund at the same time', kinds.has('bond') && kinds.size >= 2);
+  add('Collection', '🎨', 'Full Palette', 'Own 4 different kinds of investment', kinds.size >= 4);
+
+  // Cash deposited, counted over the whole life of the account
+  add('Deposits', '🪙', 'Saver', 'Deposit cash into your account', dep.count >= 1);
+  for (const [amount, icon, tier] of DEPOSIT_TIERS) add('Deposits', icon, `${tier} Saver`, `Deposit ${usd(amount)} in all`, dep.total >= amount);
+  add('Deposits', '🎁', 'Big Deposit', 'Deposit $100 or more in one go', dep.biggest >= 100);
+  add('Deposits', '🎉', 'Huge Deposit', 'Deposit $500 or more in one go', dep.biggest >= 500);
+  add('Deposits', '✋', 'Five Deposits', 'Make 5 deposits', dep.count >= 5);
+  add('Deposits', '🗓️', 'Dozen Deposits', 'Make 12 deposits', dep.count >= 12);
+  add('Deposits', '📅', 'Regular Investor', 'Deposit or buy shares in 3 different months', buyMonths.size >= 3);
+  add('Deposits', '🌗', 'Half-Year Habit', 'Deposit or buy shares in 6 different months', buyMonths.size >= 6);
+  add('Deposits', '🌕', 'Year-Round', 'Deposit or buy shares in 12 different months', buyMonths.size >= 12);
+
+  // Net worth
+  for (const [amount, icon, name] of WORTH_TIERS) add('Net worth', icon, name, `Reach ${usd(amount)} net worth`, total >= amount);
+
+  // Patience
+  add('Patience', '💎', 'Diamond Hands', 'Hold a share for 30 days', oldest >= 30);
+  add('Patience', '🛡️', 'Iron Will', 'Hold a share for 100 days', oldest >= 100);
+  add('Patience', '⏳', 'Long-Term Legend', 'Hold a share for more than a year', oldest > 365);
+  add('Patience', '🗿', 'Stone Patience', 'Hold a share for 2 years', oldest >= 730);
+  add('Patience', '🐉', 'Ancient One', 'Hold a share for 5 years', oldest >= 1826);
+  add('Patience', '🧊', 'Steady Hands', 'Keep holding while the price is below what you paid', lots.some((h) => h.gain < 0));
+  add('Patience', '⛈️', 'Storm Rider', 'Keep holding something that is down 10% or more', worst <= -0.1);
+
+  // Growth
+  add('Growth', '🌱', 'In the Green', 'Have a paper gain overall', growth > 0);
+  add('Growth', '🌿', 'Sprout', 'Have a holding that is up 10%', best >= 0.1);
+  add('Growth', '🌲', 'Tall Tree', 'Have a holding that is up 25%', best >= 0.25);
+  add('Growth', '✌️', 'Double Up', 'Have a holding that has doubled', best >= 1);
+  add('Growth', '💯', 'Hundred Up', 'Have $100 of paper gains', growth >= 100);
+  add('Growth', '🚀', 'Thousand Up', 'Have $1,000 of paper gains', growth >= 1000);
+
+  // Dividends
+  add('Dividends', '💰', 'Payday', 'Receive your first dividend', divs.length >= 1);
+  add('Dividends', '🧾', 'Dividend Machine', 'Collect 5 dividend payments', divs.length >= 5);
+  add('Dividends', '🏭', 'Dividend Factory', 'Collect 12 dividend payments', divs.length >= 12);
+  add('Dividends', '🍎', 'First Harvest', 'Earn $10 of dividends in all', divTotal >= 10);
+  add('Dividends', '🧃', 'Juicy', 'Earn $50 of dividends in all', divTotal >= 50);
+  add('Dividends', '🍯', 'Honey Pot', 'Earn $100 of dividends in all', divTotal >= 100);
+  add('Dividends', '♻️', 'Recycler', 'Buy a share with the cash in your account', bought.some((l) => l.fromCash));
+
+  // Deals
+  add('Deals', '🛒', 'Deal Maker', 'Buy a share after your very first one', bought.length >= 2);
+  add('Deals', '🧭', 'New Territory', 'Buy a company or fund you did not own before', new Set(bought.map((l) => l.ticker)).size >= 2);
+  add('Deals', '📉', 'Dip Buyer', 'Buy more of something for less than you paid before', bought.some((l) => bought.some((o) => o.ticker === l.ticker && o.date < l.date && l.cost / l.qty < o.cost / o.qty)));
+  add('Deals', '🏷️', 'First Sale', 'Sell a share', sold.length > 0);
+  add('Deals', '🎯', 'Profit Taker', 'Sell a share for more than you paid', sold.some((r) => r.proceeds > r.basis));
+  add('Deals', '🐢', 'Patient Seller', 'Sell for a long-term gain (held more than a year)', sold.some((r) => r.longTerm && r.proceeds > r.basis));
+  add('Deals', '🌾', 'Loss Harvester', 'Sell a share at a loss, which can lower your taxes', sold.some((r) => r.proceeds < r.basis));
+  add('Deals', '💸', 'Cash Out', 'Take money out of your account: it is yours, after all', outs.length > 0);
+  add('Deals', '🔓', 'Vault Opened', 'Receive a grant in the Trump Account', trump.holdings.length > 0);
+
+  // Learning
+  add('Learning', '📖', 'Scholar', 'Complete a quest', done.size >= 1);
+  add('Learning', '🎓', 'Student', 'Complete 5 quests', done.size >= 5);
+  add('Learning', '🧠', 'Thinker', 'Complete 10 quests', done.size >= 10);
+  add('Learning', '🔮', 'Mastermind', 'Complete 20 quests', done.size >= 20);
+  add('Learning', '🦉', 'Sage', 'Complete every quest', done.size >= questCount);
+  add('Learning', '🤑', 'Reward Banked', 'Have a quest reward paid into your account', paid.size >= 1);
+  add('Learning', '💵', 'Paid to Learn', 'Earn $10 of quest rewards', rewardsPaid >= 10);
+  add('Learning', '🏅', 'Professor', 'Earn $25 of quest rewards', rewardsPaid >= 25);
+  return out;
+}

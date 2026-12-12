@@ -63,6 +63,7 @@
       .scroll { overflow-x: auto; }
       .cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
       .card { background: var(--panel2); border: 2px solid var(--line); padding: 12px; }
+      .cards.tight { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; } .cards.tight .card { padding: 9px; } .cards.tight p { margin: 0; }
       .card.done { border-color: var(--green); } .card.locked { opacity: 0.55; }
       .tag { display: inline-block; font-family: var(--px); font-size: 8px; padding: 4px 6px; background: #0f0d18; border: 2px solid var(--line); margin: 0 4px 6px 0; }
       .tag.ok { border-color: var(--green); color: var(--green); } .tag.wait { border-color: var(--gold); color: var(--gold); }
@@ -100,6 +101,8 @@
       // ledger (accounts.json) is pushed through git, prices come from market.json (tools/investorTycoon.ts), and all
       // the maths is in ledger.js. Only quest progress is kept on the device (localStorage, namespaced per game).
       import { valueAccount, contributed, history, taxPicture, levelOf, grow } from './ledger.js';
+      import { trophiesFor } from './trophies.js';
+      import { QUESTS } from './quests.js';
 
       const $ = (sel, el = document) => el.querySelector(sel);
       const app = $('#app');
@@ -111,60 +114,6 @@
       const niceDate = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
       const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('investortycoon:' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('investortycoon:' + k, JSON.stringify(v)); } catch { /* private mode: progress just is not kept */ } } };
 
-      // ---- Quests: short lessons with a quiz. Passing earns XP at once; the cash reward shows as paid once the ledger has
-      // a cash entry naming the quest (`"quest": "<id>"`), which is how the Allfather pays it.
-      const QUESTS = [
-        { id: 'share', icon: '🧱', title: 'What is a share?', reward: 1,
-          cards: ['A company like Costco is split into millions of tiny equal pieces called <b>shares</b>. If you own one share, you own a real (tiny!) piece of every Costco warehouse, forklift and hot dog stand.',
-            'Shares are traded on the <b>stock market</b>. The price changes every day because buyers and sellers keep changing their minds about what the company is worth.',
-            'Each share has a short nickname called a <b>ticker</b>. Costco is <b>COST</b>. Your <b>market value</b> is simply: shares you own × today\'s price.'],
-          quiz: [{ q: 'You own 1 share of COST. What do you really own?', a: ['A coupon for free hot dogs', 'A tiny piece of the whole company', 'A loan you gave to Costco'], right: 1, why: 'A share is ownership. You are a part-owner of Costco!' },
-            { q: 'Why does the price of a share change every day?', a: ['Buyers and sellers keep agreeing on new prices', 'The government sets it each morning', 'Costco changes it when it wants'], right: 0, why: 'A price is just the latest deal between a buyer and a seller.' },
-            { q: 'You own 2 shares and the price is $500. What is your market value?', a: ['$500', '$250', '$1,000'], right: 2, why: 'Shares × price = 2 × $500 = $1,000.' }] },
-        { id: 'compound', icon: '❄️', title: 'The snowball: compounding', reward: 1,
-          cards: ['When your money earns money, and then <b>those earnings earn money too</b>, that is <b>compounding</b>. It works like a snowball rolling downhill: the bigger it gets, the faster it grows.',
-            'Example: $100 growing 8% a year is $108 after year one. In year two you earn 8% on $108, not $100. After 30 years that $100 is about <b>$1,000</b> without adding a penny.',
-            'The secret ingredient is <b>time</b>. Starting at 12 instead of 22 gives your snowball ten extra years of hill. Try the Time Machine below the quests to see it.'],
-          quiz: [{ q: 'What is compounding?', a: ['Earning money on your earnings', 'Paying a fee to the bank', 'Buying many stocks at once'], right: 0, why: 'Growth on top of growth: the snowball.' },
-            { q: 'What helps compounding the most?', a: ['Checking the price every hour', 'Lots of time', 'A fancy calculator'], right: 1, why: 'Time is the hill the snowball rolls down.' },
-            { q: 'Who probably ends up with more at age 60?', a: ['Someone who starts investing at 12', 'Someone who invests the same amounts starting at 30', 'They end up the same'], right: 0, why: '18 extra years of compounding is enormous.' }] },
-        { id: 'dividend', icon: '💰', title: 'Dividends: paid to wait', reward: 1,
-          cards: ['When a company makes a profit, it can share some with its owners. That payment is a <b>dividend</b>. You are an owner, so you get paid!',
-            'Dividends are paid <b>per share</b>. If a company pays $1.30 per share and you own 2 shares, you get $2.60. More shares, more dividends.',
-            'In this game your dividends are swept into your <b>cash</b> pile. Save them up and they can buy more shares, which pay more dividends. That is compounding again!'],
-          quiz: [{ q: 'What is a dividend?', a: ['A fee you pay to own a stock', 'A share of the company\'s profit paid to owners', 'The price going up'], right: 1, why: 'It is your cut of the profits.' },
-            { q: 'A company pays $2 per share. You own 3 shares. You get...', a: ['$2', '$5', '$6'], right: 2, why: '$2 × 3 shares = $6.' },
-            { q: 'What is a smart thing to do with dividends?', a: ['Use them to buy more shares', 'Ignore them', 'Nothing can be done with them'], right: 0, why: 'Reinvesting dividends grows the snowball.' }] },
-        { id: 'tax', icon: '🐉', title: 'Meet the Tax Dragon', reward: 1,
-          cards: ['When your investments make money, the government takes a share called <b>tax</b>. Think of it as a dragon that eats a bite of your gains. It never eats the money you put in, only the <b>profit</b>.',
-            'A gain only becomes taxable when you <b>sell</b> (a "realized" gain). If your share went up but you still hold it, that is a <b>paper gain</b> and the dragon stays asleep. Dividends are different: they are taxed the year you get them.',
-            'Hold a share <b>more than one year</b> before selling and it is a <b>long-term</b> gain, taxed at a lower rate. Sell sooner and it is <b>short-term</b>, taxed at a higher rate. Patience literally pays.',
-            'Kids get a <b>Tax Shield</b>: about the first $1,350 of investment income each year is tax-free. Above that the dragon takes a bite, and above $2,700 a bigger one. The Tax Dragon tab tracks your shield.'],
-          quiz: [{ q: 'Your share went from $1,000 to $1,200 and you did NOT sell. What tax do you owe on that gain right now?', a: ['Tax on $1,200', 'Tax on $200', 'Nothing yet: it is a paper gain'], right: 2, why: 'Gains are taxed when you sell.' },
-            { q: 'What does the Tax Dragon eat?', a: ['Part of your profit', 'Part of everything you own', 'Only your cash'], right: 0, why: 'Tax is on gains and income, not on the money you put in.' },
-            { q: 'How do you get the lower long-term rate?', a: ['Sell within a week', 'Hold more than one year before selling', 'Buy on a Monday'], right: 1, why: 'More than 365 days makes a gain long-term.' }] },
-        { id: 'eggs', icon: '🥚', title: 'Eggs and baskets', reward: 1,
-          cards: ['If all your eggs are in one basket and you trip, every egg breaks. Owning just one company is one basket. Owning many is called <b>diversification</b>.',
-            'An <b>index fund</b> is a single thing you can buy that holds hundreds of companies at once. VOO holds the 500 biggest US companies, including Costco, Apple and Disney.',
-            'A single stock can soar or crash. A big basket moves more gently, because when one company stumbles the others carry on.'],
-          quiz: [{ q: 'What is diversification?', a: ['Buying only your favorite company', 'Spreading money across many investments', 'Selling when prices fall'], right: 1, why: 'Many baskets, fewer broken eggs.' },
-            { q: 'What is an index fund?', a: ['One purchase that holds many companies', 'A savings account', 'A type of tax'], right: 0, why: 'One ticker, hundreds of companies inside.' },
-            { q: 'Why can owning just one stock be risky?', a: ['It cannot go up', 'It pays no dividends', 'If that one company struggles, all your money does too'], right: 2, why: 'One basket, one point of failure.' }] },
-        { id: 'hands', icon: '💎', title: 'Diamond hands', reward: 1,
-          cards: ['Prices go up <b>and down</b>. A share can lose 10% in a bad month. That wobble is called <b>volatility</b>, and it is normal.',
-            'A drop only becomes a real loss if you <b>sell</b>. Investors who panic and sell low, then buy back high, turn wobbles into real losses.',
-            'Over long periods, the US stock market has grown about 7-10% a year on average, even with crashes along the way. Nobody can promise the future, but patient owners have been rewarded.'],
-          quiz: [{ q: 'Your share drops 8% this month. What has happened?', a: ['Normal volatility: a paper loss', 'You must pay a fine', 'The company is closed'], right: 0, why: 'Wobbles are normal. Nothing is locked in until you sell.' },
-            { q: 'What turns a paper loss into a real loss?', a: ['Checking the price', 'Selling', 'Waiting'], right: 1, why: 'Selling locks it in.' },
-            { q: 'What has usually worked best over many years?', a: ['Jumping in and out', 'Selling after every drop', 'Staying invested patiently'], right: 2, why: 'Time in the market beats timing the market.' }] },
-        { id: 'accounts', icon: '🏰', title: 'Your two vaults', reward: 1,
-          cards: ['Your main account is a <b>UTMA</b> (a custodial account). Everything in it <b>legally belongs to you</b>. Because you are a minor, the Allfather is the <b>custodian</b>: he makes the trades, and must use the money only for your benefit.',
-            'When you become an adult under your state\'s rules (between 18 and 21), the UTMA becomes yours to run completely. This game is your window into it until then.',
-            'Your second vault is a <b>Trump Account</b>, a retirement-style account for kids. It stays locked until the year you turn 18, and its growth is not taxed along the way. Tax is paid later, when money comes out.'],
-          quiz: [{ q: 'Who legally owns the shares in your UTMA?', a: ['The Allfather', 'You', 'The bank'], right: 1, why: 'It is yours. The Allfather looks after it as custodian.' },
-            { q: 'What does a custodian do?', a: ['Manages the account for your benefit until you are an adult', 'Owns your money', 'Pays your taxes forever'], right: 0, why: 'A custodian is a caretaker, not the owner.' },
-            { q: 'When can money come out of the Trump Account?', a: ['Any time', 'Never', 'Not before the year you turn 18'], right: 2, why: 'It is a locked chest for the long run.' }] },
-      ];
 
       /** Quests finished on this device, as {id: 'YYYY-MM-DD'} (an older save was a plain list of ids, with no dates). */
       function doneDates(playerId) {
@@ -194,48 +143,12 @@
         const done = new Set([...paid, ...local]);
         const lots = [...utma.holdings, ...trump.holdings];
         const oldest = lots.reduce((m, h) => Math.max(m, h.held), 0);
-        const both = [p.accounts.utma, p.accounts.trump ?? {}];
-        const bought = both.flatMap((a) => a.lots ?? []).filter((l) => l.date <= today); // every purchase and grant, sold since or not
-        const moves = both.flatMap((a) => a.cash ?? []).filter((c) => c.date <= today && !c.quest); // deposits (+) and withdrawals (-)
-        const sold = [...utma.realized, ...trump.realized];
-        const perTicker = {};
-        for (const h of lots) perTicker[h.ticker] = (perTicker[h.ticker] ?? 0) + h.shares;
         const dividends = [...utma.dividends, ...trump.dividends].reduce((s, d) => s + d.amount, 0);
-        const trophies = [
-          ['🧱', 'First Share', 'Own your first share', lots.length > 0],
-          ['💰', 'Payday', 'Receive your first dividend', dividends > 0],
-          ['🌱', 'In the Green', 'Have a paper gain', utma.unrealized > 0],
-          ['🧊', 'Steady Hands', 'Keep holding while the price is below what you paid', lots.some((h) => h.gain < 0)],
-          ['💎', 'Diamond Hands', 'Hold a share for 30 days', oldest >= 30],
-          ['🛡️', 'Iron Will', 'Hold a share for 100 days', oldest >= 100],
-          ['⏳', 'Long-Term Legend', 'Hold a share for more than a year', oldest > 365],
-          ['🪙', 'Saver', 'Add your own money to the account', moves.some((c) => c.amount > 0)],
-          ['🧺', 'Many Baskets', 'Own 3 different tickers', new Set(lots.map((h) => h.ticker)).size >= 3],
-          ['📜', 'Scholar', 'Complete a quest', done.size >= 1],
-          ['🦉', 'Sage', 'Complete every quest', QUESTS.every((q) => done.has(q.id))],
-          ['🏦', 'Four Figures', 'Reach $1,000 net worth', total >= 1000],
-          ['🏰', 'Baron', 'Reach $5,000 net worth', total >= 5000],
-          ['👑', 'Tycoon', 'Reach $10,000 net worth', total >= 10000],
-          ['🚀', 'Vault Opened', 'Receive a grant in the Trump Account', trump.holdings.length > 0],
-          // From the account's own transactions: every one of these is something the player asked for and got done.
-          ['🛒', 'Deal Maker', 'Buy a share after your very first one', bought.length >= 2],
-          ['🧭', 'New Territory', 'Buy a company or fund you did not own before', new Set(bought.map((l) => l.ticker)).size >= 2],
-          ['📦', 'Fund Collector', 'Own an ETF: one share that holds hundreds of companies', lots.some((h) => market.tickers[h.ticker]?.type === 'ETF')],
-          ['📚', 'Stacker', 'Own 2 or more shares of the same thing', Object.values(perTicker).some((n) => n >= 2)],
-          ['♻️', 'Recycler', 'Buy a share with the cash in your account', bought.some((l) => l.fromCash)],
-          ['📉', 'Dip Buyer', 'Buy more of something for less than you paid before', bought.some((l) => bought.some((o) => o.ticker === l.ticker && o.date < l.date && l.cost / l.qty < o.cost / o.qty))],
-          ['📅', 'Regular Investor', 'Add money or buy shares in 3 different months', new Set([...bought.filter((l) => !l.fromCash), ...moves.filter((c) => c.amount > 0)].map((e) => e.date.slice(0, 7))).size >= 3],
-          ['🎁', 'Big Deposit', 'Add $100 or more in one go', moves.some((c) => c.amount >= 100)],
-          ['🤑', 'Reward Banked', 'Have a quest reward paid into your account', paid.size >= 1],
-          ['🧾', 'Dividend Machine', 'Collect 5 dividend payments', utma.dividends.length + trump.dividends.length >= 5],
-          ['🏷️', 'First Sale', 'Sell a share', sold.length > 0],
-          ['🎯', 'Profit Taker', 'Sell a share for more than you paid', sold.some((r) => r.proceeds > r.basis)],
-          ['🐢', 'Patient Seller', 'Sell for a long-term gain (held more than a year)', sold.some((r) => r.longTerm && r.proceeds > r.basis)],
-          ['🌾', 'Loss Harvester', 'Sell a share at a loss, which can lower your taxes', sold.some((r) => r.proceeds < r.basis)],
-          ['💸', 'Cash Out', 'Take money out of your account: it is yours, after all', moves.some((c) => c.amount < 0)],
-        ];
+        const accounts = [p.accounts.utma, p.accounts.trump ?? {}];
+        const rewardsPaid = accounts.flatMap((a) => a.cash ?? []).filter((c) => c.quest && c.date <= today).reduce((n, c) => n + c.amount, 0);
+        const trophies = trophiesFor({ utma, trump, accounts, market, today, classes: ledger.classes, done, paid, questCount: QUESTS.length, rewardsPaid });
         // Experience: learning and patience count for more than account size, so it is not just a wealth score.
-        const xp = done.size * 100 + trophies.filter((t) => t[3]).length * 50 + oldest * 2 + Math.floor(total / 10);
+        const xp = done.size * 100 + trophies.filter((t) => t.has).length * 50 + oldest * 2 + Math.floor(total / 10);
         return { p, utma, trump, put, total, hist, day: utma.total - prev, tax, paid, local, when, done, oldest, dividends, trophies, xp, lv: levelOf(xp) };
       }
 
@@ -471,13 +384,15 @@
       }
 
       function quests(el, v) {
-        el.innerHTML = `<div class="panel"><h2>📜 QUESTS</h2><p class="small dim">Read the lesson, pass the quiz, earn 100 XP and a cash reward from the Allfather that goes into your real account. Show him the finished quest to claim it.</p>
-          <div class="cards">${QUESTS.map((q) => {
+        el.innerHTML = `<div class="panel"><h2>📜 QUESTS</h2><p class="small dim">Read the lesson, pass the quiz, earn 100 XP and a cash reward from the Allfather that goes into your real account. Text him your proof to claim it.</p>
+          <p>${v.done.size}/${QUESTS.length} quests complete</p></div>
+          ${[...new Set(QUESTS.map((q) => q.chapter))].map((ch) => { const list = QUESTS.filter((q) => q.chapter === ch); return `<div class="panel"><h2>${esc(ch.toUpperCase())} · ${list.filter((q) => v.done.has(q.id)).length}/${list.length}</h2>
+          <div class="cards">${list.map((q) => {
             const done = v.done.has(q.id), paid = v.paid.has(q.id);
             return `<div class="card ${done ? 'done' : ''}"><h3>${q.icon} ${esc(q.title)}</h3>
-              <span class="tag ${paid ? 'ok' : 'wait'}">${paid ? money(q.reward, false) + ' PAID' : done ? money(q.reward, false) + ' REWARD: SHOW DAD' : money(q.reward, false) + ' REWARD'}</span><span class="tag ${done ? 'ok' : ''}">${done ? 'COMPLETE' : '+100 XP'}</span><br>
+              <span class="tag ${paid ? 'ok' : 'wait'}">${paid ? money(q.reward, false) + ' PAID' : done ? money(q.reward, false) + ': SEND PROOF' : money(q.reward, false) + ' REWARD'}</span><span class="tag ${done ? 'ok' : ''}">${done ? 'COMPLETE' : '+100 XP'}</span><br>
               <button class="btn ${done ? 'ghost' : ''}" data-quest="${q.id}">${done ? 'Read again' : 'Start quest'}</button>${done && !paid ? ` <button class="btn" data-proof="${q.id}">Show proof</button>` : ''}</div>`;
-          }).join('')}</div></div>
+          }).join('')}</div></div>`; }).join('')}
           <div class="panel" id="machine"><h2>⏰ THE TIME MACHINE</h2><p class="small dim">See what compounding could do. What if you kept adding a little every month?</p>
             <label>Start with <input id="tm-start" type="number" min="0" step="50" value="${Math.round(v.total)}" /></label>
             <label>Add each month <input id="tm-month" type="number" min="0" step="5" value="20" /></label>
@@ -600,6 +515,38 @@
         },
       };
 
+      Object.assign(PICTURES, {
+        // The same coin buys fewer loaves as the price tag climbs.
+        inflation(ctx, t) {
+          const step = Math.floor((t % 8) / 2), loaves = 5 - step;
+          block(ctx, 20, 18, 12, '#f5c542', '#ffe9a0', '#a87a14'); R(ctx, 40, 22, 10, 2, '#a9a3c2'); R(ctx, 46, 19, 3, 8, '#a9a3c2');
+          for (let i = 0; i < 5; i++) { const x = 60 + i * 18; if (i < loaves) { R(ctx, x, 20, 14, 10, '#c8924a'); R(ctx, x + 1, 17, 12, 4, '#d8a868'); } else R(ctx, x, 29, 14, 1, '#4a4468'); }
+          for (let i = 0; i <= step; i++) R(ctx, 20 + i * 5, 40 - i * 2, 4, 2 + i * 2, '#e2605a');
+        },
+        // Coin after coin into the jar: small, regular, and it fills.
+        jar(ctx, t) {
+          const n = Math.floor(t * 1.5) % 16, u = (t * 1.5) % 1;
+          R(ctx, 62, 10, 36, 32, '#3a4660'); R(ctx, 64, 12, 32, 28, '#1a1828'); R(ctx, 66, 6, 28, 4, '#a9a3c2');
+          for (let i = 0; i < n; i++) block(ctx, 66 + (i % 4) * 7, 34 - Math.floor(i / 4) * 7, 6, '#f5c542', '#ffe9a0', '#a87a14');
+          block(ctx, 66 + (n % 4) * 7, -6 + u * (40 - Math.floor(n / 4) * 7), 6, '#f5c542', '#ffe9a0', '#a87a14');
+          R(ctx, 0, 42, 160, 6, '#5a4a3a');
+        },
+        // A bond: you hold the paper, and interest arrives on schedule, the same every time.
+        bond(ctx, t) {
+          R(ctx, 16, 8, 40, 32, '#f1ecdc'); R(ctx, 16, 8, 40, 4, '#2f4a8a'); for (let i = 0; i < 4; i++) R(ctx, 21, 17 + i * 5, 30 - (i % 2) * 8, 2, '#a9a3c2'); R(ctx, 44, 30, 8, 8, '#d94a3d');
+          const k = Math.floor(t % 6), u = t % 1;
+          for (let i = 0; i < 6; i++) { R(ctx, 70 + i * 14, 40, 8, 2, '#4a4468'); if (i < k) block(ctx, 71 + i * 14, 32, 6, '#f5c542', '#ffe9a0', '#a87a14'); }
+          if (k < 6) block(ctx, 71 + k * 14, 4 + u * 28, 6, '#f5c542', '#ffe9a0', '#a87a14');
+        },
+        // The seesaw: what goes up on one side comes down on the other.
+        scale(ctx, t) {
+          const tilt = Math.sin(t * 1.3) * 9;
+          R(ctx, 76, 26, 8, 16, '#8a5a2c'); R(ctx, 66, 42, 28, 4, '#5a3a1c');
+          for (let x = -52; x <= 52; x += 4) R(ctx, 78 + x, 23 + (x / 52) * tilt, 4, 3, '#a9a3c2');
+          block(ctx, 22, 9 - tilt, 14, '#58c468', '#b4f0bd', '#2c7a39'); block(ctx, 124, 9 + tilt, 14, '#e2605a', '#f4a8a4', '#8a2f2a');
+        },
+      });
+
       /** Starts the loop that draws the Allfather (and a lesson picture, if any) until the canvases leave the page. */
       function stage(el, state, picture) {
         const elder = $('#elder', el), pic = $('#pic', el);
@@ -661,7 +608,7 @@
             }));
           }
           $('#quit').onclick = render;
-          stage(el, state, PICTURES[q.id]);
+          stage(el, state, PICTURES[q.pic ?? q.id]);
           typeOut($('#say'), state);
         };
         const finish = () => {
@@ -766,9 +713,11 @@
       }
 
       function trophies(el, v) {
-        const got = v.trophies.filter((t) => t[3]).length;
-        el.innerHTML = `<div class="panel"><h2>🏆 TROPHIES · ${got}/${v.trophies.length}</h2><p class="small dim">Each trophy is worth 50 XP. Quests are worth 100 XP, and every day you hold your shares adds 2 XP.</p>
-          <div class="cards">${v.trophies.map(([icon, name, how, has]) => `<div class="card ${has ? 'done' : 'locked'}"><h3>${has ? icon : '❔'} ${esc(name)}</h3><p class="small">${esc(how)}</p><span class="tag ${has ? 'ok' : ''}">${has ? 'UNLOCKED' : 'LOCKED'}</span></div>`).join('')}</div></div>`;
+        const got = v.trophies.filter((t) => t.has).length;
+        const groups = [...new Set(v.trophies.map((t) => t.group))];
+        el.innerHTML = `<div class="panel"><h2>🏆 TROPHIES · ${got}/${v.trophies.length}</h2><p class="small dim">Each trophy is worth 50 XP. Quests are worth 100 XP, and every day you hold your shares adds 2 XP. Most trophies are earned by real moves in your account, so a trade ticket is how you go and get one.</p></div>
+          ${groups.map((g) => { const list = v.trophies.filter((t) => t.group === g); return `<div class="panel"><h2>${esc(g.toUpperCase())} · ${list.filter((t) => t.has).length}/${list.length}</h2>
+            <div class="cards tight">${list.map((t) => `<div class="card ${t.has ? 'done' : 'locked'}"><h3>${t.has ? t.icon : '❔'} ${esc(t.name)}</h3><p class="small">${esc(t.how)}</p></div>`).join('')}</div></div>`; }).join('')}`;
       }
 
       // ---- Boot
