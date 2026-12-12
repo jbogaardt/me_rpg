@@ -549,7 +549,7 @@
         eggs(ctx, t) {
           const u = (t % 5) / 5, fall = u > 0.45, shake = !fall && u > 0.25 ? Math.sin(t * 40) : 0;
           const basket = (x, n, down, wob) => {
-            for (let i = 0; i < n; i++) down ? R(ctx, x + 2 + i * 5, 39, 5, 3, '#f5c542') : (R(ctx, x + 3 + (i % 4) * 6 + wob, 19 - Math.floor(i / 4) * 5, 4, 6, '#fff8e6'), R(ctx, x + 2 + (i % 4) * 6 + wob, 21 - Math.floor(i / 4) * 5, 6, 3, '#fff8e6'));
+            for (let i = 0; i < n; i++) down ? R(ctx, x + 2 + i * 5, 39, 5, 3, '#f5c542') : (R(ctx, x + 3 + (i % 4) * 6 + wob, 20 - Math.floor(i / 4) * 6, 4, 5, '#fff8e6'), R(ctx, x + 4 + (i % 4) * 6 + wob, 19 - Math.floor(i / 4) * 6, 2, 1, '#fff8e6'));
             if (!down) { R(ctx, x + wob, 25, 28, 12, '#a8722e'); R(ctx, x + wob, 25, 28, 2, '#c8924a'); } else R(ctx, x + 6, 33, 28, 8, '#a8722e');
           };
           R(ctx, 0, 42, 160, 6, '#5a9e3d');
