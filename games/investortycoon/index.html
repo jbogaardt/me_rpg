@@ -10,6 +10,7 @@
       :root { --bg: #14121f; --panel: #221f33; --panel2: #2c2842; --line: #4a4468; --ink: #f1ecdc; --dim: #a9a3c2; --gold: #f5c542;
         --green: #58c468; --red: #e2605a; --blue: #5aa9e6; --me: #f5c542; --px: 'Press Start 2P', monospace; }
       * { box-sizing: border-box; }
+      [hidden] { display: none !important; } /* the labels are inline-flex, which would otherwise beat the attribute */
       body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace; }
       main { max-width: 980px; margin: 0 auto; padding: 20px 14px 60px; }
       h1, h2, h3, .px { font-family: var(--px); font-weight: 400; line-height: 1.5; }
