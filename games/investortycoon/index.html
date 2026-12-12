@@ -103,30 +103,30 @@
       const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('investortycoon:' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('investortycoon:' + k, JSON.stringify(v)); } catch { /* private mode: progress just is not kept */ } } };
 
       // ---- Quests: short lessons with a quiz. Passing earns XP at once; the cash reward shows as paid once the ledger has
-      // a cash entry naming the quest (`"quest": "<id>"`), which is how Dad pays it.
+      // a cash entry naming the quest (`"quest": "<id>"`), which is how the Allfather pays it.
       const QUESTS = [
-        { id: 'share', icon: '🧱', title: 'What is a share?', reward: 5,
+        { id: 'share', icon: '🧱', title: 'What is a share?', reward: 1,
           cards: ['A company like Costco is split into millions of tiny equal pieces called <b>shares</b>. If you own one share, you own a real (tiny!) piece of every Costco warehouse, forklift and hot dog stand.',
             'Shares are traded on the <b>stock market</b>. The price changes every day because buyers and sellers keep changing their minds about what the company is worth.',
             'Each share has a short nickname called a <b>ticker</b>. Costco is <b>COST</b>. Your <b>market value</b> is simply: shares you own × today\'s price.'],
           quiz: [{ q: 'You own 1 share of COST. What do you really own?', a: ['A coupon for free hot dogs', 'A tiny piece of the whole company', 'A loan you gave to Costco'], right: 1, why: 'A share is ownership. You are a part-owner of Costco!' },
             { q: 'Why does the price of a share change every day?', a: ['Buyers and sellers keep agreeing on new prices', 'The government sets it each morning', 'Costco changes it when it wants'], right: 0, why: 'A price is just the latest deal between a buyer and a seller.' },
             { q: 'You own 2 shares and the price is $500. What is your market value?', a: ['$500', '$250', '$1,000'], right: 2, why: 'Shares × price = 2 × $500 = $1,000.' }] },
-        { id: 'compound', icon: '❄️', title: 'The snowball: compounding', reward: 5,
+        { id: 'compound', icon: '❄️', title: 'The snowball: compounding', reward: 1,
           cards: ['When your money earns money, and then <b>those earnings earn money too</b>, that is <b>compounding</b>. It works like a snowball rolling downhill: the bigger it gets, the faster it grows.',
             'Example: $100 growing 8% a year is $108 after year one. In year two you earn 8% on $108, not $100. After 30 years that $100 is about <b>$1,000</b> without adding a penny.',
             'The secret ingredient is <b>time</b>. Starting at 12 instead of 22 gives your snowball ten extra years of hill. Try the Time Machine below the quests to see it.'],
           quiz: [{ q: 'What is compounding?', a: ['Earning money on your earnings', 'Paying a fee to the bank', 'Buying many stocks at once'], right: 0, why: 'Growth on top of growth: the snowball.' },
             { q: 'What helps compounding the most?', a: ['Checking the price every hour', 'Lots of time', 'A fancy calculator'], right: 1, why: 'Time is the hill the snowball rolls down.' },
             { q: 'Who probably ends up with more at age 60?', a: ['Someone who starts investing at 12', 'Someone who invests the same amounts starting at 30', 'They end up the same'], right: 0, why: '18 extra years of compounding is enormous.' }] },
-        { id: 'dividend', icon: '💰', title: 'Dividends: paid to wait', reward: 5,
+        { id: 'dividend', icon: '💰', title: 'Dividends: paid to wait', reward: 1,
           cards: ['When a company makes a profit, it can share some with its owners. That payment is a <b>dividend</b>. You are an owner, so you get paid!',
             'Dividends are paid <b>per share</b>. If a company pays $1.30 per share and you own 2 shares, you get $2.60. More shares, more dividends.',
             'In this game your dividends are swept into your <b>cash</b> pile. Save them up and they can buy more shares, which pay more dividends. That is compounding again!'],
           quiz: [{ q: 'What is a dividend?', a: ['A fee you pay to own a stock', 'A share of the company\'s profit paid to owners', 'The price going up'], right: 1, why: 'It is your cut of the profits.' },
             { q: 'A company pays $2 per share. You own 3 shares. You get...', a: ['$2', '$5', '$6'], right: 2, why: '$2 × 3 shares = $6.' },
             { q: 'What is a smart thing to do with dividends?', a: ['Use them to buy more shares', 'Ignore them', 'Nothing can be done with them'], right: 0, why: 'Reinvesting dividends grows the snowball.' }] },
-        { id: 'tax', icon: '🐉', title: 'Meet the Tax Dragon', reward: 5,
+        { id: 'tax', icon: '🐉', title: 'Meet the Tax Dragon', reward: 1,
           cards: ['When your investments make money, the government takes a share called <b>tax</b>. Think of it as a dragon that eats a bite of your gains. It never eats the money you put in, only the <b>profit</b>.',
             'A gain only becomes taxable when you <b>sell</b> (a "realized" gain). If your share went up but you still hold it, that is a <b>paper gain</b> and the dragon stays asleep. Dividends are different: they are taxed the year you get them.',
             'Hold a share <b>more than one year</b> before selling and it is a <b>long-term</b> gain, taxed at a lower rate. Sell sooner and it is <b>short-term</b>, taxed at a higher rate. Patience literally pays.',
@@ -134,25 +134,25 @@
           quiz: [{ q: 'Your share went from $1,000 to $1,200 and you did NOT sell. What tax do you owe on that gain right now?', a: ['Tax on $1,200', 'Tax on $200', 'Nothing yet: it is a paper gain'], right: 2, why: 'Gains are taxed when you sell.' },
             { q: 'What does the Tax Dragon eat?', a: ['Part of your profit', 'Part of everything you own', 'Only your cash'], right: 0, why: 'Tax is on gains and income, not on the money you put in.' },
             { q: 'How do you get the lower long-term rate?', a: ['Sell within a week', 'Hold more than one year before selling', 'Buy on a Monday'], right: 1, why: 'More than 365 days makes a gain long-term.' }] },
-        { id: 'eggs', icon: '🥚', title: 'Eggs and baskets', reward: 5,
+        { id: 'eggs', icon: '🥚', title: 'Eggs and baskets', reward: 1,
           cards: ['If all your eggs are in one basket and you trip, every egg breaks. Owning just one company is one basket. Owning many is called <b>diversification</b>.',
             'An <b>index fund</b> is a single thing you can buy that holds hundreds of companies at once. VOO holds the 500 biggest US companies, including Costco, Apple and Disney.',
             'A single stock can soar or crash. A big basket moves more gently, because when one company stumbles the others carry on.'],
           quiz: [{ q: 'What is diversification?', a: ['Buying only your favorite company', 'Spreading money across many investments', 'Selling when prices fall'], right: 1, why: 'Many baskets, fewer broken eggs.' },
             { q: 'What is an index fund?', a: ['One purchase that holds many companies', 'A savings account', 'A type of tax'], right: 0, why: 'One ticker, hundreds of companies inside.' },
             { q: 'Why can owning just one stock be risky?', a: ['It cannot go up', 'It pays no dividends', 'If that one company struggles, all your money does too'], right: 2, why: 'One basket, one point of failure.' }] },
-        { id: 'hands', icon: '💎', title: 'Diamond hands', reward: 5,
+        { id: 'hands', icon: '💎', title: 'Diamond hands', reward: 1,
           cards: ['Prices go up <b>and down</b>. A share can lose 10% in a bad month. That wobble is called <b>volatility</b>, and it is normal.',
             'A drop only becomes a real loss if you <b>sell</b>. Investors who panic and sell low, then buy back high, turn wobbles into real losses.',
             'Over long periods, the US stock market has grown about 7-10% a year on average, even with crashes along the way. Nobody can promise the future, but patient owners have been rewarded.'],
           quiz: [{ q: 'Your share drops 8% this month. What has happened?', a: ['Normal volatility: a paper loss', 'You must pay a fine', 'The company is closed'], right: 0, why: 'Wobbles are normal. Nothing is locked in until you sell.' },
             { q: 'What turns a paper loss into a real loss?', a: ['Checking the price', 'Selling', 'Waiting'], right: 1, why: 'Selling locks it in.' },
             { q: 'What has usually worked best over many years?', a: ['Jumping in and out', 'Selling after every drop', 'Staying invested patiently'], right: 2, why: 'Time in the market beats timing the market.' }] },
-        { id: 'accounts', icon: '🏰', title: 'Your two vaults', reward: 5,
-          cards: ['Your main account is a <b>UTMA</b> (a custodial account). Everything in it <b>legally belongs to you</b>. Because you are a minor, Dad is the <b>custodian</b>: he makes the trades, and must use the money only for your benefit.',
+        { id: 'accounts', icon: '🏰', title: 'Your two vaults', reward: 1,
+          cards: ['Your main account is a <b>UTMA</b> (a custodial account). Everything in it <b>legally belongs to you</b>. Because you are a minor, the Allfather is the <b>custodian</b>: he makes the trades, and must use the money only for your benefit.',
             'When you become an adult under your state\'s rules (between 18 and 21), the UTMA becomes yours to run completely. This game is your window into it until then.',
             'Your second vault is a <b>Trump Account</b>, a retirement-style account for kids. It stays locked until the year you turn 18, and its growth is not taxed along the way. Tax is paid later, when money comes out.'],
-          quiz: [{ q: 'Who legally owns the shares in your UTMA?', a: ['Dad', 'You', 'The bank'], right: 1, why: 'It is yours. Dad looks after it as custodian.' },
+          quiz: [{ q: 'Who legally owns the shares in your UTMA?', a: ['The Allfather', 'You', 'The bank'], right: 1, why: 'It is yours. The Allfather looks after it as custodian.' },
             { q: 'What does a custodian do?', a: ['Manages the account for your benefit until you are an adult', 'Owns your money', 'Pays your taxes forever'], right: 0, why: 'A custodian is a caretaker, not the owner.' },
             { q: 'When can money come out of the Trump Account?', a: ['Any time', 'Never', 'Not before the year you turn 18'], right: 2, why: 'It is a locked chest for the long run.' }] },
       ];
@@ -291,7 +291,7 @@
         document.documentElement.style.setProperty('--me', '#f5c542');
         const views = ledger.players.map(picture);
         app.innerHTML = `<h1>INVESTOR TYCOON</h1><p class="sub">Three legends. Three real fortunes. Choose your hero.</p><div class="heroes"></div>
-          <footer>Prices as of ${esc(niceDate(today))} market close. Real accounts, real money: every trade is placed by Dad in your actual account.<br><a href="../">All games</a></footer>`;
+          <footer>Prices as of ${esc(niceDate(today))} market close. Real accounts, real money: every trade is placed by the Allfather in your actual account.<br><a href="../">All games</a></footer>`;
         const wrap = $('.heroes');
         for (const v of views) {
           const b = document.createElement('button');
@@ -402,7 +402,7 @@
         const divs = [...v.utma.dividends].sort((a, b) => b.date.localeCompare(a.date));
         const cash = [...(me.accounts.utma.cash ?? [])].sort((a, b) => b.date.localeCompare(a.date));
         el.innerHTML = `<div class="panel"><h2>🧱 UTMA VAULT · ${money(v.utma.total)}</h2>
-          <p class="small dim">This account legally belongs to you. Dad is the custodian who places the trades until you are an adult. "You paid" is your <b>cost basis</b>: the number the Tax Dragon uses to measure your profit.</p>
+          <p class="small dim">This account legally belongs to you. The Allfather is the custodian who places the trades until you are an adult. "You paid" is your <b>cost basis</b>: the number the Tax Dragon uses to measure your profit.</p>
           ${lotsTable(v.utma) || '<p>No shares yet.</p>'}
           <p style="margin-top:12px">Cash: <b>${money(v.utma.cash)}</b> <span class="small dim">(dividends and deposits waiting to be invested)</span></p>
           ${divs.length ? `<h3 style="margin-top:14px">DIVIDENDS RECEIVED</h3><table>${divs.map((d) => `<tr><td>${niceDate(d.date)}</td><td>${esc(d.ticker)}</td><td class="num up">${signed(d.amount)}</td></tr>`).join('')}</table>` : '<p class="small dim">No dividends yet. They arrive a few times a year and land in your cash automatically.</p>'}
@@ -436,11 +436,11 @@
             <tr><td>First ${money(r.shield, false)}</td><td class="up">$0: your Tax Shield</td></tr>
             <tr><td>Next ${money(r.shield, false)}</td><td>Your own low rate (up to about ${Math.round(r.childRate * 100)}%)</td></tr>
             <tr><td>Above ${money(2 * r.shield, false)}</td><td>Your parents' rate (about ${Math.round(r.parentRate * 100)}% or more): the "kiddie tax"</td></tr></table>
-          <p class="small dim" style="margin-top:10px">These are simplified estimates so you can see how it works. Dad files the real tax return. The Trump Account plays by different rules: no tax while it grows, tax when money comes out.</p></div>`;
+          <p class="small dim" style="margin-top:10px">These are simplified estimates so you can see how it works. The Allfather files the real tax return. The Trump Account plays by different rules: no tax while it grows, tax when money comes out.</p></div>`;
       }
 
       function quests(el, v) {
-        el.innerHTML = `<div class="panel"><h2>📜 QUESTS</h2><p class="small dim">Read the lesson, pass the quiz, earn 100 XP and a cash reward from Dad that goes into your real account. Show him the finished quest to claim it.</p>
+        el.innerHTML = `<div class="panel"><h2>📜 QUESTS</h2><p class="small dim">Read the lesson, pass the quiz, earn 100 XP and a cash reward from the Allfather that goes into your real account. Show him the finished quest to claim it.</p>
           <div class="cards">${QUESTS.map((q) => {
             const done = v.done.has(q.id), paid = v.paid.has(q.id);
             return `<div class="card ${done ? 'done' : ''}"><h3>${q.icon} ${esc(q.title)}</h3>
@@ -505,8 +505,8 @@
       }
 
       /**
-       * The proof of completion a player shows or sends to Dad: who, which quest, when, and the exact ledger line that
-       * pays it. It is an honour-system receipt (the page has no server to sign it), so Dad is the check.
+       * The proof of completion a player shows or sends to the Allfather: who, which quest, when, and the exact ledger line that
+       * pays it. It is an honour-system receipt (the page has no server to sign it), so the Allfather is the check.
        */
       function showProof(el, q, day, paid) {
         const line = `{ "date": "${day || localDay()}", "amount": ${q.reward}, "note": "Quest: ${q.title}", "quest": "${q.id}" }`;
@@ -515,13 +515,13 @@
           <div class="ticket"><div class="small dim">PROOF OF COMPLETION</div><p class="gold" style="margin:6px 0">${esc(me.title)}</p>
             <p class="lesson">mastered <b>${esc(q.title)}</b><br><span class="small dim">${q.quiz.length}/${q.quiz.length} correct${day ? ' · ' + esc(niceDate(day)) : ''}</span></p>
             <div class="px gold" style="font-size:18px">${money(q.reward, false)} REWARD</div>
-            <p style="margin-top:10px">${paid ? 'Already paid into your account. Nice work!' : 'Show this to Dad, or send it to him. He adds the reward to your real account, and then it appears in your Vault.'}</p></div>
-          ${paid ? '' : `<details class="small" style="margin-top:12px;text-align:left"><summary class="dim">For Dad: the ledger line</summary><p class="dim" style="margin-top:8px">Add to <b>${esc(me.id)} › utma › cash</b> in accounts.json once the money is in the real account:</p><pre style="white-space:pre-wrap;word-break:break-word;background:#0f0d18;border:2px solid var(--line);padding:10px;margin:0">${esc(line)}</pre></details>`}
+            <p style="margin-top:10px">${paid ? 'Already paid into your account. Nice work!' : 'Show this to the Allfather, or send it to him. He adds the reward to your real account, and then it appears in your Vault.'}</p></div>
+          ${paid ? '' : `<details class="small" style="margin-top:12px;text-align:left"><summary class="dim">For the Allfather: the ledger line</summary><p class="dim" style="margin-top:8px">Add to <b>${esc(me.id)} › utma › cash</b> in accounts.json once the money is in the real account:</p><pre style="white-space:pre-wrap;word-break:break-word;background:#0f0d18;border:2px solid var(--line);padding:10px;margin:0">${esc(line)}</pre></details>`}
           <p style="margin-top:14px">${paid ? '' : '<button class="btn" id="copy">Copy proof to send</button> '}<button class="btn ghost" id="done">Back to quests</button></p><p id="copied" class="small up" aria-live="polite"></p></div>`;
         $('#done').onclick = render;
         if (!paid) $('#copy').onclick = async () => {
-          try { await navigator.clipboard.writeText(message); $('#copied').textContent = 'Copied! Paste it in a message to Dad.'; }
-          catch { $('#copied').textContent = 'Could not copy on this device: show Dad this screen instead.'; }
+          try { await navigator.clipboard.writeText(message); $('#copied').textContent = 'Copied! Paste it in a message to the Allfather.'; }
+          catch { $('#copied').textContent = 'Could not copy on this device: show the Allfather this screen instead.'; }
         };
         window.scrollTo({ top: 0 });
       }
@@ -529,10 +529,10 @@
       function shop(el, v) {
         const rows = (ledger.watch ?? []).map((t) => ({ t, s: market.tickers[t] })).filter((r) => r.s?.closes?.length);
         const owned = (t) => [...v.utma.holdings, ...v.trump.holdings].filter((h) => h.ticker === t).reduce((s, h) => s + h.shares, 0);
-        el.innerHTML = `<div class="panel"><h2>🛒 THE MARKET</h2><p class="small dim">A few companies and funds you might know. Prices are the latest close; the change is over the last month or so. Want something else on the list? Ask Dad.</p>
+        el.innerHTML = `<div class="panel"><h2>🛒 THE MARKET</h2><p class="small dim">A few companies and funds you might know. Prices are the latest close; the change is over the last month or so. Want something else on the list? Ask the Allfather.</p>
           <div class="scroll"><table><tr><th>Ticker</th><th class="num">Price</th><th class="num">Change</th><th class="num">You own</th><th class="num">Your cash buys</th></tr>
           ${rows.map(({ t, s }) => { const last = s.closes.at(-1)[1], first = s.closes[0][1], ch = last / first - 1; return `<tr><td><b>${esc(t)}</b><br><span class="small dim">${esc(s.name)}</span></td><td class="num">${money(last)}</td><td class="num ${cls(ch)}">${pct(ch)}</td><td class="num">${owned(t) ? +owned(t).toFixed(4) : '-'}</td><td class="num">${Math.floor(v.utma.cash / last)} shares</td></tr>`; }).join('')}</table></div></div>
-          <div class="panel"><h2>🎟️ TRADE TICKET</h2><p class="small dim">You are the boss of your portfolio. Decide what you want, make a ticket, and bring it to Dad. He places the real trade in your UTMA.</p>
+          <div class="panel"><h2>🎟️ TRADE TICKET</h2><p class="small dim">You are the boss of your portfolio. Decide what you want, make a ticket, and bring it to the Allfather. He places the real trade in your UTMA.</p>
             <label>I want to <select id="tt-kind"><option value="buy">buy shares</option><option value="add">add money to my account</option></select></label>
             <label id="tt-tick-l">Which one <select id="tt-tick">${rows.map(({ t }) => `<option>${esc(t)}</option>`).join('')}</select></label>
             <label id="tt-qty-l">How many shares <input id="tt-qty" type="number" min="1" step="1" value="1" /></label>
@@ -551,7 +551,7 @@
             const amt = Math.max(1, Math.round(+$('#tt-amt').value || 1));
             body = `<div class="px" style="font-size:14px">ADD ${money(amt, false)}</div><p style="margin-top:10px">From my own money into my account. It becomes cash ready to invest.</p>`;
           }
-          $('#tt-out').innerHTML = `<div class="ticket"><div class="small dim">TRADE TICKET · ${esc(niceDate(today))}</div><p class="gold" style="margin:6px 0">${esc(me.title)} requests:</p>${body}<p class="small dim">Show this to Dad.</p></div>`;
+          $('#tt-out').innerHTML = `<div class="ticket"><div class="small dim">TRADE TICKET · ${esc(niceDate(today))}</div><p class="gold" style="margin:6px 0">${esc(me.title)} requests:</p>${body}<p class="small dim">Show this to the Allfather.</p></div>`;
         };
       }
 
