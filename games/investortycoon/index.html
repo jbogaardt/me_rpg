@@ -147,11 +147,13 @@
         const oldest = lots.reduce((m, h) => Math.max(m, h.held), 0);
         const dividends = [...utma.dividends, ...trump.dividends].reduce((s, d) => s + d.amount, 0);
         const accounts = [p.accounts.utma, p.accounts.trump ?? {}];
-        const rewardsPaid = accounts.flatMap((a) => a.cash ?? []).filter((c) => c.quest && c.date <= today).reduce((n, c) => n + c.amount, 0);
+        const rewards = {}; // quest id -> the dollars the ledger says were paid for it (what the Allfather recorded, not the offer)
+        for (const c of accounts.flatMap((a) => a.cash ?? [])) if (c.quest && c.date <= today) rewards[c.quest] = (rewards[c.quest] ?? 0) + c.amount;
+        const rewardsPaid = Object.values(rewards).reduce((n, x) => n + x, 0);
         const trophies = trophiesFor({ utma, trump, accounts, market, today, classes: ledger.classes, done, paid, questCount: QUESTS.length, rewardsPaid });
         // Experience: learning and patience count for more than account size, so it is not just a wealth score.
         const xp = done.size * 100 + trophies.filter((t) => t.has).length * 50 + oldest * 2 + Math.floor(total / 10);
-        return { p, utma, trump, put, total, hist, day: utma.total - prev, tax, paid, local, when, done, oldest, dividends, trophies, xp, lv: levelOf(xp) };
+        return { p, utma, trump, put, total, hist, day: utma.total - prev, tax, paid, rewards, local, when, done, oldest, dividends, trophies, xp, lv: levelOf(xp) };
       }
 
       // ---- Pixel art
@@ -458,7 +460,7 @@
           <div class="cards">${list.map((q) => {
             const paid = v.paid.has(q.id), done = paid || v.local.has(q.id); // done on this device, or recorded in the ledger
             return `<div class="card ${paid ? 'done' : ''}"><h3>${q.icon} ${esc(q.title)}</h3>
-              <span class="tag ${paid ? 'ok' : 'wait'}">${paid ? money(q.reward, false) + ' PAID' : done ? money(q.reward, false) + ': SEND PROOF' : money(q.reward, false) + ' REWARD'}</span><span class="tag ${paid ? 'ok' : done ? 'wait' : ''}">${paid ? 'COMPLETE' : done ? '+100 XP WHEN RECORDED' : '+100 XP'}</span><br>
+              <span class="tag ${paid ? 'ok' : 'wait'}">${paid ? (v.rewards[q.id] > 0 ? money(v.rewards[q.id]) + ' PAID' : 'RECORDED') : done ? money(q.reward, false) + ': SEND PROOF' : money(q.reward, false) + ' REWARD'}</span><span class="tag ${paid ? 'ok' : done ? 'wait' : ''}">${paid ? 'COMPLETE' : done ? '+100 XP WHEN RECORDED' : '+100 XP'}</span><br>
               <button class="btn ${done ? 'ghost' : ''}" data-quest="${q.id}">${done ? 'Read again' : 'Start quest'}</button>${done && !paid ? ` <button class="btn" data-proof="${q.id}">Show proof</button>` : ''}</div>`;
           }).join('')}</div></div>`; }).join('')}
           <div class="panel" id="machine"><h2>⏰ THE TIME MACHINE</h2><p class="small dim">See what compounding could do. What if you kept adding a little every month?</p>
@@ -685,7 +687,7 @@
           if (first) store.set('quests:' + me.id, { ...v.when, [q.id]: day });
           blip([523, 659, 784, 1047]);
           if (first) toast(`QUIZ PASSED!<br>SEND YOUR PROOF`);
-          showProof(el, q, day, v.paid.has(q.id));
+          showProof(el, q, day, v.paid.has(q.id), v.rewards[q.id]);
         };
         draw();
         window.scrollTo({ top: 0 });
@@ -695,15 +697,15 @@
        * The proof of completion a player shows or sends to the Allfather: who, which quest, when, and the exact ledger line that
        * pays it. It is an honour-system receipt (the page has no server to sign it), so the Allfather is the check.
        */
-      function showProof(el, q, day, paid) {
+      function showProof(el, q, day, paid, got = 0) {
         const line = `{ "date": "${day || localDay()}", "amount": ${q.reward}, "note": "Quest: ${q.title}", "quest": "${q.id}" }`;
         const message = `QUEST COMPLETE: ${me.title} finished "${q.title}" (${q.quiz.length}/${q.quiz.length} correct)${day ? ' on ' + niceDate(day) : ''}. Reward: ${money(q.reward, false)}.\nLedger line for ${me.id} > utma > cash:\n${line}`;
         el.innerHTML = `<div class="panel" style="text-align:center"><h2>${q.icon} ${paid ? 'QUEST COMPLETE' : 'QUIZ PASSED'}</h2>
           <canvas id="elder" class="solo" width="20" height="20" role="img" aria-label="The Allfather cheers"></canvas>
           <div class="ticket"><div class="small dim">PROOF OF COMPLETION</div><p class="gold" style="margin:6px 0">${esc(me.title)}</p>
             <p class="lesson">mastered <b>${esc(q.title)}</b><br><span class="small dim">${q.quiz.length}/${q.quiz.length} correct${day ? ' · ' + esc(niceDate(day)) : ''}</span></p>
-            <div class="px gold" style="font-size:18px">${money(q.reward, false)} REWARD</div>
-            <p style="margin-top:10px">${paid ? 'Already paid into your account. Nice work!' : 'Copy this and text it to the Allfather. When he adds the reward to your real account, the quest counts: +100 XP and the money in your Vault.'}</p>${paid ? '' : sendHtml()}</div>
+            <div class="px gold" style="font-size:18px">${paid ? (got > 0 ? money(got) + ' PAID' : 'RECORDED') : money(q.reward, false) + ' REWARD'}</div>
+            <p style="margin-top:10px">${paid ? (got > 0 ? 'Paid into your account. Nice work!' : 'Recorded by the Allfather. Nice work!') : 'Copy this and text it to the Allfather. When he adds the reward to your real account, the quest counts: +100 XP and the money in your Vault.'}</p>${paid ? '' : sendHtml()}</div>
           ${paid ? '' : `<details class="small" style="margin-top:12px;text-align:left"><summary class="dim">For the Allfather: the ledger line</summary><p class="dim" style="margin-top:8px">Add to <b>${esc(me.id)} › utma › cash</b> in accounts.json once the money is in the real account:</p><pre style="white-space:pre-wrap;word-break:break-word;background:#0f0d18;border:2px solid var(--line);padding:10px;margin:0">${esc(line)}</pre></details>`}
           <p style="margin-top:14px"><button class="btn ghost" id="done">Back to quests</button></p></div>`;
         $('#done').onclick = render;
