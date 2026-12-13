@@ -16,7 +16,7 @@ After changing `Code.gs` later: paste the new code, run **setup** again (it adds
 ## Using it
 
 - A passed quiz adds a row with Status **done**. It counts at once (XP, level, trophies) on every device: there is nothing to approve, and no email (set `NOTIFY_QUESTS = true` if you want one).
-- The money is the one thing you add. When the reward is really in the account, set **Status** to `paid` and fill **Amount**; the game then shows it as cash in the Vault. Until then the quest shows the reward as "coming".
+- Each logged quest adds its reward to the player's **quest earnings** in the game. You pay those yourself, however you like; nothing needs marking. Only if a reward is deposited in the real account and you want it shown as cash in the Vault, set **Status** to `paid` and fill **Amount**.
 - `rejected` takes a quest back and lets the player take it again.
 - A trade ticket (buy, sell, add money, take money out) adds a row to **Requests** with Status **new** and emails you. Place the real trade, push the matching ledger entry, and set the row to `done` (or `declined`); that status is only for your own tracking.
 - Entries in `accounts.json` still work and win if both name the same quest, so nothing is ever counted twice.
