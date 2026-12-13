@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 // @ts-expect-error a plain-script module of the gallery page (no types)
 import * as raw from '../games/investortycoon/ledger.js';
 
@@ -258,5 +259,107 @@ describe('investor tycoon quests', () => {
       // every quest has a moving picture drawn for it
       expect(page).toContain(`        ${q.pic ?? q.id}(ctx, t) {`);
     }
+  });
+});
+
+/** The quest book's script (Google Apps Script) run here against stand-ins for Google's services. */
+describe('investor tycoon quest book', () => {
+  const dir = path.resolve(import.meta.dirname, '../games/investortycoon');
+  type Cell = string | number | Date;
+  interface Answer {
+    ok: boolean;
+    error?: string;
+    status?: string;
+    already?: boolean;
+    rows?: { p: string; q: string; s: string; a: number; d: string }[];
+  }
+  function boot() {
+    const tabs: Record<string, Cell[][]> = {
+      Quests: [['When', 'Player', 'Quest', 'Title', 'Status', 'Amount', 'Paid on', 'Note']],
+      Pins: [
+        ['Player', 'PIN'],
+        ['robert', 4321],
+        ['charles', ''],
+      ],
+    };
+    const props = new Map<string, string>();
+    const mails: string[] = [];
+    const sheet = (name: string) => ({
+      getDataRange: () => ({ getValues: () => tabs[name] }),
+      appendRow: (r: Cell[]) => tabs[name].push(r),
+    });
+    const scope: Record<string, unknown> = {
+      SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: sheet }) },
+      ContentService: {
+        MimeType: { JSON: 'json' },
+        createTextOutput: (text: string) => ({ text, setMimeType: () => ({ text }) }),
+      },
+      PropertiesService: {
+        getScriptProperties: () => ({
+          getProperty: (k: string) => props.get(k) ?? null,
+          setProperty: (k: string, v: string) => props.set(k, v),
+          deleteProperty: (k: string) => props.delete(k),
+        }),
+      },
+      LockService: { getScriptLock: () => ({ waitLock: () => undefined, releaseLock: () => undefined }) },
+      MailApp: { sendEmail: (_to: string, subject: string) => mails.push(subject) },
+      Session: { getEffectiveUser: () => ({ getEmail: () => 'owner' }), getScriptTimeZone: () => 'UTC' },
+      Utilities: { formatDate: (d: Date) => d.toISOString().slice(0, 10) },
+    };
+    const code = fs.readFileSync(path.join(dir, 'sheet/Code.gs'), 'utf8');
+    const made = vm.runInNewContext(code + '\n({ doGet: doGet, doPost: doPost })', scope) as {
+      doGet: () => { text: string };
+      doPost: (e: unknown) => { text: string };
+    };
+    const post = (body: unknown) =>
+      JSON.parse(made.doPost({ postData: { contents: JSON.stringify(body) } }).text) as Answer;
+    const list = () => JSON.parse(made.doGet().text) as Answer;
+    return { tabs, mails, post, list };
+  }
+  const pass = { action: 'pass', player: 'robert', pin: '4321', quest: 'q1', title: 'First quest' };
+
+  it('adds one pending row for the right PIN, and only one', () => {
+    const b = boot();
+    expect(b.post(pass)).toEqual({ ok: true, status: 'pending' });
+    expect(b.post(pass)).toEqual({ ok: true, status: 'pending', already: true });
+    expect(b.tabs.Quests).toHaveLength(2);
+    expect(b.mails).toHaveLength(1);
+    expect(b.list().rows).toEqual([{ p: 'robert', q: 'q1', s: 'pending', a: 0, d: expect.any(String) as string }]);
+  });
+
+  it('refuses a wrong PIN, a player with no PIN, and bad input, and locks after too many tries', () => {
+    const b = boot();
+    expect(b.post({ ...pass, pin: '1' }).error).toBe('pin');
+    expect(b.post({ ...pass, player: 'charles', pin: '' }).error).toBe('player');
+    expect(b.post({ ...pass, player: 'nobody' }).error).toBe('player');
+    expect(b.post({ ...pass, quest: '=HYPERLINK("x")' }).error).toBe('bad');
+    expect(b.post({ ...pass, player: '<b>' }).error).toBe('bad');
+    for (let i = 0; i < 8; i++) b.post({ ...pass, pin: 'no' });
+    expect(b.post(pass).error).toBe('locked'); // even the right PIN waits out the hour
+    expect(b.tabs.Quests).toHaveLength(1);
+  });
+
+  it('lists what the owner set, never a PIN, and lets a rejected quest be taken again', () => {
+    const b = boot();
+    b.post(pass);
+    const row = b.tabs.Quests[1];
+    row[4] = 'Paid';
+    row[5] = 1;
+    row[6] = new Date('2026-12-14T12:00:00Z');
+    const got = b.list();
+    expect(got.rows).toEqual([{ p: 'robert', q: 'q1', s: 'paid', a: 1, d: '2026-12-14' }]);
+    expect(JSON.stringify(got)).not.toContain('4321');
+    row[4] = 'rejected';
+    expect(b.list().rows).toEqual([]);
+    expect(b.post(pass)).toEqual({ ok: true, status: 'pending' });
+    expect(b.tabs.Quests).toHaveLength(3);
+  });
+
+  it('accounts.json names the book only by a Google script address, and holds no PIN', () => {
+    const text = fs.readFileSync(path.join(dir, 'accounts.json'), 'utf8');
+    const data = JSON.parse(text) as { sheet?: string };
+    if (data.sheet !== undefined)
+      expect(data.sheet).toMatch(/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/);
+    expect(text.toLowerCase()).not.toContain('"pin');
   });
 });
