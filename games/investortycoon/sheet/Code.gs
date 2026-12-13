@@ -14,7 +14,7 @@
 // The web app's address is public (the site's source is public), so every write needs the player's PIN, wrong PINs
 // lock a player out for an hour after a few tries, and the answer to a read never includes a PIN.
 
-var NOTIFY = true; // email the sheet's owner a trade ticket (uses the owner's own address; none is stored here)
+var NOTIFY = false; // email the sheet's owner a trade ticket (uses the owner's own address; none is stored here)
 var NOTIFY_QUESTS = false; // also email every passed quiz
 var STATUSES = ['done', 'paid', 'rejected'];
 var COUNTED = ['done', 'paid', 'pending', 'recorded']; // what the page is told about

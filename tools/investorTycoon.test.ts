@@ -426,7 +426,7 @@ describe('investor tycoon quest book', () => {
     expect(odd).not.toContain('\n');
     expect(b.post({ ...pass, title: '=1+1' })).toEqual({ ok: true, status: 'done' });
     expect(b.tabs.Quests[1][3]).toBe("'=1+1");
-    expect(b.mails).toHaveLength(2); // the two tickets
+    expect(b.mails).toHaveLength(0); // nothing emails the owner unless he turns it on
     expect(b.list().rows).toHaveLength(1); // requests are never listed to the public
   });
 
