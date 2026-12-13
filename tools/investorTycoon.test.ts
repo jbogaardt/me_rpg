@@ -284,8 +284,12 @@ describe('investor tycoon quest book', () => {
     };
     const props = new Map<string, string>();
     const mails: string[] = [];
+    const mail = { quota: 5 };
     const sheet = (name: string) => ({
-      getDataRange: () => ({ getValues: () => tabs[name] }),
+      getDataRange: () => ({
+        getValues: () => tabs[name],
+        getDisplayValues: () => tabs[name].map((r) => r.map((c) => (typeof c === 'string' ? c : String(c)))),
+      }),
       appendRow: (r: Cell[]) => tabs[name].push(r),
     });
     const scope: Record<string, unknown> = {
@@ -302,7 +306,10 @@ describe('investor tycoon quest book', () => {
         }),
       },
       LockService: { getScriptLock: () => ({ waitLock: () => undefined, releaseLock: () => undefined }) },
-      MailApp: { sendEmail: (_to: string, subject: string) => mails.push(subject) },
+      MailApp: {
+        getRemainingDailyQuota: () => mail.quota,
+        sendEmail: (_to: string, subject: string) => mails.push(subject),
+      },
       Session: { getEffectiveUser: () => ({ getEmail: () => 'owner' }), getScriptTimeZone: () => 'UTC' },
       Utilities: { formatDate: (d: Date) => d.toISOString().slice(0, 10) },
     };
@@ -314,7 +321,7 @@ describe('investor tycoon quest book', () => {
     const post = (body: unknown) =>
       JSON.parse(made.doPost({ postData: { contents: JSON.stringify(body) } }).text) as Answer;
     const list = () => JSON.parse(made.doGet().text) as Answer;
-    return { tabs, mails, post, list };
+    return { tabs, mails, mail, post, list, raw: (e: unknown) => JSON.parse(made.doPost(e).text) as Answer };
   }
   const pass = { action: 'pass', player: 'robert', pin: '4321', quest: 'q1', title: 'First quest' };
 
@@ -353,6 +360,19 @@ describe('investor tycoon quest book', () => {
     expect(b.list().rows).toEqual([]);
     expect(b.post(pass)).toEqual({ ok: true, status: 'pending' });
     expect(b.tabs.Quests).toHaveLength(3);
+  });
+
+  it('keeps a leading zero in a PIN, survives an empty or odd request, and never fails for want of mail', () => {
+    const b = boot();
+    b.tabs.Pins.push(['elisabeth', '0421']);
+    b.mail.quota = 0;
+    expect(b.post({ ...pass, player: 'elisabeth', pin: 421 }).error).toBe('pin');
+    expect(b.post({ ...pass, player: 'elisabeth', pin: ' 0421 ' })).toEqual({ ok: true, status: 'pending' });
+    expect(b.mails).toHaveLength(0);
+    expect(b.raw(undefined).error).toBe('bad');
+    expect(b.raw({ postData: { contents: 'null' } }).error).toBe('bad');
+    expect(b.raw({ postData: { contents: '{' } }).error).toBe('bad');
+    expect(b.post({ ...pass, pin: undefined }).error).toBe('pin');
   });
 
   it('accounts.json names the book only by a Google script address, and holds no PIN', () => {

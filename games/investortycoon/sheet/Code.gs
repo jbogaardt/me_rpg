@@ -26,6 +26,7 @@ function setup() {
   quests.getRange('E2:E').setDataValidation(rule);
   quests.setFrozenRows(1);
   var pins = book.getSheetByName('Pins') || book.insertSheet('Pins');
+  pins.getRange('B:B').setNumberFormat('@'); // plain text, so a PIN such as 0421 keeps its leading zero
   if (pins.getLastRow() === 0) {
     pins.appendRow(['Player', 'PIN']);
     pins.appendRow(['robert', '']);
@@ -67,7 +68,7 @@ function listRows() {
 
 /** 'ok', 'pin' (wrong), 'locked' (too many wrong tries this hour) or 'player' (no such player, or no PIN set). */
 function checkPin(player, pin) {
-  var values = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Pins').getDataRange().getValues();
+  var values = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Pins').getDataRange().getDisplayValues();
   var real = null;
   for (var i = 1; i < values.length; i++)
     if (String(values[i][0]).trim().toLowerCase() === player) real = String(values[i][1]).trim();
@@ -78,7 +79,7 @@ function checkPin(player, pin) {
   var fails = JSON.parse(props.getProperty(key) || '{"n":0,"t":0}');
   if (now - fails.t > 3600000) fails = { n: 0, t: now };
   if (fails.n >= MAX_FAILS) return 'locked';
-  if (String(pin).trim() !== real) {
+  if (String(pin == null ? '' : pin).trim() !== real) {
     props.setProperty(key, JSON.stringify({ n: fails.n + 1, t: fails.t || now }));
     return 'pin';
   }
@@ -94,7 +95,8 @@ function doGet() {
 function doPost(e) {
   var body;
   try {
-    body = JSON.parse(e.postData.contents);
+    body = JSON.parse(e && e.postData && e.postData.contents);
+    if (!body || typeof body !== 'object') throw new Error('not an object');
   } catch (err) {
     return reply({ ok: false, error: 'bad' });
   }
@@ -105,7 +107,11 @@ function doPost(e) {
   var title = String(body.title || '').slice(0, 80);
   if (!/^[a-z]{1,24}$/.test(player)) return reply({ ok: false, error: 'bad' });
   var lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  try {
+    lock.waitLock(10000); // one submission at a time: the wrong-PIN counter and the new row must not race
+  } catch (err) {
+    return reply({ ok: false, error: 'busy' });
+  }
   try {
     var pin = checkPin(player, body.pin);
     if (pin !== 'ok') return reply({ ok: false, error: pin });
@@ -125,17 +131,19 @@ function doPost(e) {
     if (values.length > MAX_ROWS) return reply({ ok: false, error: 'full' });
     sheet.appendRow([new Date(), player, quest, title, 'pending', '', '', '']);
     if (NOTIFY) {
+      // out of mail for the day, or no permission: the row is what matters, so mail can never fail a quest
       try {
-        MailApp.sendEmail(
-          Session.getEffectiveUser().getEmail(),
-          'Investor Tycoon: ' + player + ' passed "' + title + '"',
-          player +
-            ' passed the quest "' +
-            title +
-            '" (' +
-            quest +
-            '). Set its Status to paid (with an Amount) or recorded in the Quests tab.',
-        );
+        if (MailApp.getRemainingDailyQuota() > 0)
+          MailApp.sendEmail(
+            Session.getEffectiveUser().getEmail(),
+            'Investor Tycoon: ' + player + ' passed "' + title + '"',
+            player +
+              ' passed the quest "' +
+              title +
+              '" (' +
+              quest +
+              '). Set its Status to paid (with an Amount) or recorded in the Quests tab.',
+          );
       } catch (err) {
         // no mail permission or quota: the row is what matters
       }
