@@ -286,16 +286,39 @@ describe('investor tycoon quest book', () => {
     const props = new Map<string, string>();
     const mails: string[] = [];
     const mail = { quota: 5 };
-    const sheet = (name: string) => ({
-      getDataRange: () => ({
-        getValues: () => tabs[name],
-        getDisplayValues: () => tabs[name].map((r) => r.map((c) => (typeof c === 'string' ? c : String(c)))),
-      }),
-      appendRow: (r: Cell[]) => tabs[name].push(r),
-      getLastRow: () => tabs[name].length,
-    });
+    // A tab as the script sees it. `ghost` rows stand for empty rows that Sheets still counts as content.
+    const ghost = { rows: 0 };
+    const sheet = (name: string) => {
+      const tab = tabs[name];
+      const pad = () => Math.max(tab.length, name === 'Pins' ? 0 : ghost.rows);
+      return {
+        getDataRange: () => ({
+          getValues: () => tab,
+          getDisplayValues: () => tab.map((r) => r.map((c) => (typeof c === 'string' ? c : String(c)))),
+        }),
+        appendRow: (r: Cell[]) => tab.push(r),
+        getLastRow: pad,
+        getMaxRows: () => Math.max(pad(), 1000),
+        insertRowsAfter: () => undefined,
+        deleteRows: (at: number, n: number) => tab.splice(at - 1, n),
+        setFrozenRows: () => undefined,
+        getRange: (row: number, col: number, n = 1) => ({
+          getValues: () => Array.from({ length: n }, (_, i) => [tab[row - 1 + i]?.[col - 1] ?? '']),
+          setValues: (v: Cell[][]) => {
+            while (tab.length < row - 1) tab.push(['', '', '', '', '', '']);
+            tab[row - 1] = v[0];
+          },
+          setDataValidation: () => undefined,
+          clearDataValidations: () => undefined,
+          setNumberFormat: () => undefined,
+        }),
+      };
+    };
     const scope: Record<string, unknown> = {
-      SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: sheet }) },
+      SpreadsheetApp: {
+        getActiveSpreadsheet: () => ({ getSheetByName: sheet }),
+        newDataValidation: () => ({ requireValueInList: () => ({ build: () => ({}) }) }),
+      },
       ContentService: {
         MimeType: { JSON: 'json' },
         createTextOutput: (text: string) => ({ text, setMimeType: () => ({ text }) }),
@@ -316,14 +339,24 @@ describe('investor tycoon quest book', () => {
       Utilities: { formatDate: (d: Date) => d.toISOString().slice(0, 10) },
     };
     const code = fs.readFileSync(path.join(dir, 'sheet/Code.gs'), 'utf8');
-    const made = vm.runInNewContext(code + '\n({ doGet: doGet, doPost: doPost })', scope) as {
+    const made = vm.runInNewContext(code + '\n({ doGet: doGet, doPost: doPost, setup: setup })', scope) as {
       doGet: () => { text: string };
       doPost: (e: unknown) => { text: string };
+      setup: () => void;
     };
     const post = (body: unknown) =>
       JSON.parse(made.doPost({ postData: { contents: JSON.stringify(body) } }).text) as Answer;
     const list = () => JSON.parse(made.doGet().text) as Answer;
-    return { tabs, mails, mail, post, list, raw: (e: unknown) => JSON.parse(made.doPost(e).text) as Answer };
+    return {
+      tabs,
+      mails,
+      mail,
+      ghost,
+      setup: made.setup,
+      post,
+      list,
+      raw: (e: unknown) => JSON.parse(made.doPost(e).text) as Answer,
+    };
   }
   const pass = { action: 'pass', player: 'robert', pin: '4321', quest: 'q1', title: 'First quest' };
 
@@ -395,6 +428,23 @@ describe('investor tycoon quest book', () => {
     expect(b.tabs.Quests[1][3]).toBe("'=1+1");
     expect(b.mails).toHaveLength(3);
     expect(b.list().rows).toHaveLength(1); // requests are never listed to the public
+  });
+
+  it('writes a new row right under the last one, whatever Sheets says the last row is, and setup closes an old gap', () => {
+    const b = boot();
+    b.ghost.rows = 1000; // drop-downs on a thousand empty rows
+    b.post(pass);
+    expect(b.tabs.Quests).toHaveLength(2);
+    expect(b.tabs.Quests[1].slice(1, 5)).toEqual(['robert', 'q1', 'First quest', 'pending']);
+    // a row an earlier version left far down the sheet
+    const old = boot();
+    for (let i = 0; i < 40; i++) old.tabs.Quests.push(['', '', '', '', '', '', '', '']);
+    old.tabs.Quests.push([new Date(), 'charles', 'q2', 'Second', 'pending', '', '', '']);
+    old.setup();
+    expect(old.tabs.Quests).toHaveLength(2);
+    expect(old.tabs.Quests[1][1]).toBe('charles');
+    old.post(pass);
+    expect(old.tabs.Quests[2][1]).toBe('robert');
   });
 
   it('the page has no way to send but the PIN', () => {

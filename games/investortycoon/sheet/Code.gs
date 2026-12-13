@@ -26,15 +26,12 @@ function setup() {
   var quests = book.getSheetByName('Quests') || book.insertSheet('Quests');
   if (quests.getLastRow() === 0)
     quests.appendRow(['When', 'Player', 'Quest', 'Title', 'Status', 'Amount', 'Paid on', 'Note']);
-  var rule = SpreadsheetApp.newDataValidation().requireValueInList(STATUSES, true).build();
-  quests.getRange('E2:E').setDataValidation(rule);
   quests.setFrozenRows(1);
+  tidy(quests, STATUSES);
   var requests = book.getSheetByName('Requests') || book.insertSheet('Requests');
   if (requests.getLastRow() === 0) requests.appendRow(['When', 'Player', 'Kind', 'Request', 'Status', 'Note']);
-  requests
-    .getRange('E2:E')
-    .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(REQUEST_STATUSES, true).build());
   requests.setFrozenRows(1);
+  tidy(requests, REQUEST_STATUSES);
   var pins = book.getSheetByName('Pins') || book.insertSheet('Pins');
   pins.getRange('B:B').setNumberFormat('@'); // plain text, so a PIN such as 0421 keeps its leading zero
   if (pins.getLastRow() === 0) {
@@ -43,6 +40,44 @@ function setup() {
     pins.appendRow(['charles', '']);
     pins.appendRow(['elisabeth', '']);
   }
+}
+
+/** The last row with a player in it (column B). Not getLastRow(): a drop-down on an empty row can count as content. */
+function lastRow(sheet) {
+  var col = sheet.getRange(1, 2, Math.max(sheet.getLastRow(), 1), 1).getValues();
+  var last = col.length;
+  while (last > 1 && !String(col[last - 1][0]).trim()) last--;
+  return last;
+}
+
+/** Write a row directly under the last one, with the status drop-down on that row only. */
+function addRow(sheet, row, statuses) {
+  var at = lastRow(sheet) + 1;
+  if (at > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), 1);
+  sheet.getRange(at, 1, 1, row.length).setValues([row]);
+  sheet
+    .getRange(at, 5)
+    .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(statuses, true).build());
+}
+
+/**
+ * Part of setup(): an earlier version put the drop-down on every empty row, which could push new rows to the very
+ * bottom of the sheet. Take the drop-down off the empty rows and close any empty gap under the headings.
+ */
+function tidy(sheet, statuses) {
+  var last = lastRow(sheet);
+  var col = sheet.getRange(1, 2, last, 1).getValues();
+  var first = 2;
+  while (first <= last && !String(col[first - 1][0]).trim()) first++;
+  if (first > 2 && first <= last) {
+    sheet.deleteRows(2, first - 2);
+    last -= first - 2;
+  }
+  sheet.getRange(2, 5, sheet.getMaxRows() - 1, 1).clearDataValidations();
+  if (last > 1)
+    sheet
+      .getRange(2, 5, last - 1, 1)
+      .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(statuses, true).build());
 }
 
 function reply(body) {
@@ -150,8 +185,8 @@ function doPost(e) {
       if (KINDS.indexOf(body.kind) < 0 || !text) return reply({ ok: false, error: 'bad' });
       var inbox = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Requests');
       if (!inbox) return reply({ ok: false, error: 'bad' }); // setup() has not been run since requests were added
-      if (inbox.getLastRow() > MAX_ROWS) return reply({ ok: false, error: 'full' });
-      inbox.appendRow([new Date(), player, body.kind, text, 'new', '']);
+      if (lastRow(inbox) > MAX_ROWS) return reply({ ok: false, error: 'full' });
+      addRow(inbox, [new Date(), player, body.kind, text, 'new', ''], REQUEST_STATUSES);
       tell('Investor Tycoon: trade ticket from ' + player, player + ' asks: ' + text);
       return reply({ ok: true });
     }
@@ -168,7 +203,7 @@ function doPost(e) {
         return reply({ ok: true, status: status || 'pending', already: true }); // one live row per player and quest
     }
     if (values.length > MAX_ROWS) return reply({ ok: false, error: 'full' });
-    sheet.appendRow([new Date(), player, quest, title, 'pending', '', '', '']);
+    addRow(sheet, [new Date(), player, quest, title, 'pending', '', '', ''], STATUSES);
     tell(
       'Investor Tycoon: ' + player + ' passed "' + title + '"',
       player +
