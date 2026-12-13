@@ -15,15 +15,15 @@ After changing `Code.gs` later: paste the new code, run **setup** again (it adds
 
 ## Using it
 
-- A passed quiz adds a row with Status **pending** and emails you (turn that off with `NOTIFY = false`).
-- When you have moved the money, set **Status** to `paid` and fill **Amount** (and **Paid on** if it was a different day). The quest then counts everywhere: XP, trophies, and the amount as cash in the Vault.
-- `recorded` counts the quest with no money. `rejected` lets the player take it again.
+- A passed quiz adds a row with Status **done**. It counts at once (XP, level, trophies) on every device: there is nothing to approve, and no email (set `NOTIFY_QUESTS = true` if you want one).
+- The money is the one thing you add. When the reward is really in the account, set **Status** to `paid` and fill **Amount**; the game then shows it as cash in the Vault. Until then the quest shows the reward as "coming".
+- `rejected` takes a quest back and lets the player take it again.
 - A trade ticket (buy, sell, add money, take money out) adds a row to **Requests** with Status **new** and emails you. Place the real trade, push the matching ledger entry, and set the row to `done` (or `declined`); that status is only for your own tracking.
 - Entries in `accounts.json` still work and win if both name the same quest, so nothing is ever counted twice.
 
 ## What is and is not protected
 
-The web app's address is in the public page, so anyone can find it. They can read the quest rows (player ids, quest ids, statuses, amounts: no more than the game already shows) and nothing else: never the requests or the PINs. Writing needs a player's PIN, eight wrong tries lock that player for an hour, and a row is only ever created as **pending** (or a request as **new**): only an edit in the sheet, by you, makes it worth anything. Text from the page is cut to length and stored so the sheet never reads it as a formula.
+The web app's address is in the public page, so anyone can find it. They can read the quest rows (player ids, quest ids, statuses, amounts: no more than the game already shows) and nothing else: never the requests or the PINs. Writing needs a player's PIN, eight wrong tries lock that player for an hour, and a logged quest is worth XP only: money shows in the game only when you mark a row **paid** with an amount. Text from the page is cut to length and stored so the sheet never reads it as a formula.
 
 Two limits to know:
 

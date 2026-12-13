@@ -360,13 +360,13 @@ describe('investor tycoon quest book', () => {
   }
   const pass = { action: 'pass', player: 'robert', pin: '4321', quest: 'q1', title: 'First quest' };
 
-  it('adds one pending row for the right PIN, and only one', () => {
+  it('logs one row for the right PIN, and only one, and it counts at once', () => {
     const b = boot();
-    expect(b.post(pass)).toEqual({ ok: true, status: 'pending' });
-    expect(b.post(pass)).toEqual({ ok: true, status: 'pending', already: true });
+    expect(b.post(pass)).toEqual({ ok: true, status: 'done' });
+    expect(b.post(pass)).toEqual({ ok: true, status: 'done', already: true });
     expect(b.tabs.Quests).toHaveLength(2);
-    expect(b.mails).toHaveLength(1);
-    expect(b.list().rows).toEqual([{ p: 'robert', q: 'q1', s: 'pending', a: 0, d: expect.any(String) as string }]);
+    expect(b.mails).toHaveLength(0); // a quest is logged quietly
+    expect(b.list().rows).toEqual([{ p: 'robert', q: 'q1', s: 'done', a: 0, d: expect.any(String) as string }]);
   });
 
   it('refuses a wrong PIN, a player with no PIN, and bad input, and locks after too many tries', () => {
@@ -389,11 +389,11 @@ describe('investor tycoon quest book', () => {
     row[5] = 1;
     row[6] = new Date('2026-12-14T12:00:00Z');
     const got = b.list();
-    expect(got.rows).toEqual([{ p: 'robert', q: 'q1', s: 'paid', a: 1, d: '2026-12-14' }]);
+    expect(got.rows).toEqual([{ p: 'robert', q: 'q1', s: 'paid', a: 1, d: expect.any(String) as string }]);
     expect(JSON.stringify(got)).not.toContain('4321');
     row[4] = 'rejected';
     expect(b.list().rows).toEqual([]);
-    expect(b.post(pass)).toEqual({ ok: true, status: 'pending' });
+    expect(b.post(pass)).toEqual({ ok: true, status: 'done' });
     expect(b.tabs.Quests).toHaveLength(3);
   });
 
@@ -402,7 +402,7 @@ describe('investor tycoon quest book', () => {
     b.tabs.Pins.push(['elisabeth', '0421']);
     b.mail.quota = 0;
     expect(b.post({ ...pass, player: 'elisabeth', pin: 421 }).error).toBe('pin');
-    expect(b.post({ ...pass, player: 'elisabeth', pin: ' 0421 ' })).toEqual({ ok: true, status: 'pending' });
+    expect(b.post({ ...pass, player: 'elisabeth', pin: ' 0421 ' })).toEqual({ ok: true, status: 'done' });
     expect(b.mails).toHaveLength(0);
     expect(b.raw(undefined).error).toBe('bad');
     expect(b.raw({ postData: { contents: 'null' } }).error).toBe('bad');
@@ -424,9 +424,9 @@ describe('investor tycoon quest book', () => {
     expect(odd.startsWith("'=")).toBe(true);
     expect(odd).toHaveLength(501); // the limit, plus the quote that disarms it
     expect(odd).not.toContain('\n');
-    expect(b.post({ ...pass, title: '=1+1' })).toEqual({ ok: true, status: 'pending' });
+    expect(b.post({ ...pass, title: '=1+1' })).toEqual({ ok: true, status: 'done' });
     expect(b.tabs.Quests[1][3]).toBe("'=1+1");
-    expect(b.mails).toHaveLength(3);
+    expect(b.mails).toHaveLength(2); // the two tickets
     expect(b.list().rows).toHaveLength(1); // requests are never listed to the public
   });
 
@@ -435,7 +435,7 @@ describe('investor tycoon quest book', () => {
     b.ghost.rows = 1000; // drop-downs on a thousand empty rows
     b.post(pass);
     expect(b.tabs.Quests).toHaveLength(2);
-    expect(b.tabs.Quests[1].slice(1, 5)).toEqual(['robert', 'q1', 'First quest', 'pending']);
+    expect(b.tabs.Quests[1].slice(1, 5)).toEqual(['robert', 'q1', 'First quest', 'done']);
     // a row an earlier version left far down the sheet
     const old = boot();
     for (let i = 0; i < 40; i++) old.tabs.Quests.push(['', '', '', '', '', '', '', '']);

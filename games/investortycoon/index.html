@@ -129,23 +129,27 @@
       let ledger, market, today;
       /**
        * The quest book: an optional Google Sheet behind a small script (sheet/Code.gs), named by "sheet" in accounts.json.
-       * A passed quiz is posted there with the player's PIN, and its rows are read back so every device sees what is
-       * waiting and what the Allfather has marked paid. Trade tickets go the same way. Nothing is texted or copied: the PIN is the only way to send.
+       * A passed quiz is posted there with the player's PIN and counts at once (nobody has to approve it); its rows are read back so every device sees what is
+       * done and what the Allfather has paid. Trade tickets go the same way. Nothing is texted or copied: the PIN is the only way to send.
        */
-      const book = { url: '', pending: {}, pristine: null }; // pending: player id -> { quest id: day }
+      const book = { url: '', rows: [], owed: {}, pristine: null }; // owed: player id -> the quests logged whose reward is not paid yet
       let inQuest = false; // a fresh read of the book must not redraw the page under a lesson
       const SHEET_URL = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
-      /** Rebuild the ledger from the pushed file plus the book's rows. A quest the pushed file already pays is left alone. */
+      /**
+       * Rebuild the ledger from the pushed file plus the book's rows. Every logged row counts as a finished quest (a cash
+       * entry of $0 until the Allfather marks it paid with an amount). A quest the pushed file already records is left alone.
+       */
       function mergeBook(rows) {
         ledger = structuredClone(book.pristine);
-        book.pending = {};
-        for (const r of Array.isArray(rows) ? rows : []) {
+        book.rows = Array.isArray(rows) ? rows : [];
+        book.owed = {};
+        for (const r of book.rows) {
           const p = ledger.players.find((x) => x.id === r.p), q = QUESTS.find((x) => x.id === r.q);
-          if (!p || !q) continue;
+          if (!p || !q || !['done', 'pending', 'paid', 'recorded'].includes(r.s)) continue;
+          if ([...(p.accounts.utma.cash ?? []), ...(p.accounts.trump?.cash ?? [])].some((c) => c.quest === q.id)) continue;
           const day = /^\d{4}-\d\d-\d\d$/.test(r.d) && r.d < today ? r.d : today;
-          if (r.s === 'pending') (book.pending[p.id] ??= {})[q.id] = day;
-          else if ((r.s === 'paid' || r.s === 'recorded') && ![...(p.accounts.utma.cash ?? []), ...(p.accounts.trump?.cash ?? [])].some((c) => c.quest === q.id))
-            (p.accounts.utma.cash ??= []).push({ date: day, amount: r.s === 'paid' ? Math.max(0, Number(r.a) || 0) : 0, note: 'Quest: ' + q.title, quest: q.id });
+          (p.accounts.utma.cash ??= []).push({ date: day, amount: r.s === 'paid' ? Math.max(0, Number(r.a) || 0) : 0, note: 'Quest: ' + q.title, quest: q.id });
+          if (r.s === 'done' || r.s === 'pending') (book.owed[p.id] ??= new Set()).add(q.id);
         }
       }
       async function readBook() {
@@ -178,8 +182,8 @@
         const prev = hist.length > 1 ? hist[hist.length - 2].total : utma.total;
         const tax = taxPicture(utma, ledger.rules, Number(today.slice(0, 4)));
         const paid = new Set([...(p.accounts.utma.cash ?? []), ...(p.accounts.trump?.cash ?? [])].filter((c) => c.quest).map((c) => c.quest));
-        const sent = new Set(Object.keys(book.pending[p.id] ?? {})); // in the quest book, waiting for the Allfather
-        const when = { ...book.pending[p.id], ...doneDates(p.id) }; // quest id -> the day its quiz was passed (this device, or the book)
+        const owed = book.owed[p.id] ?? new Set(); // logged in the quest book, reward not paid in yet
+        const when = doneDates(p.id); // quest id -> the day its quiz was passed on this device
         const local = new Set(Object.keys(when));
         const done = paid; // a quest counts once the ledger records it: the same on every device, for every player
         const lots = [...utma.holdings, ...trump.holdings];
@@ -192,7 +196,7 @@
         const trophies = trophiesFor({ utma, trump, accounts, market, today, classes: ledger.classes, done, paid, questCount: QUESTS.length, rewardsPaid });
         // Experience: learning and patience count for more than account size, so it is not just a wealth score.
         const xp = done.size * 100 + trophies.filter((t) => t.has).length * 50 + oldest * 2 + Math.floor(total / 10);
-        return { p, utma, trump, put, total, hist, day: utma.total - prev, tax, paid, rewards, local, sent, when, done, oldest, dividends, trophies, xp, lv: levelOf(xp) };
+        return { p, utma, trump, put, total, hist, day: utma.total - prev, tax, paid, rewards, local, owed, when, done, oldest, dividends, trophies, xp, lv: levelOf(xp) };
       }
 
       // ---- Pixel art
@@ -494,14 +498,14 @@
 
       function quests(el, v) {
         const pending = QUESTS.filter((q) => v.local.has(q.id) && !v.paid.has(q.id)).length;
-        el.innerHTML = `<div class="panel"><h2>📜 QUESTS</h2><p class="small dim">Read the lesson, pass the quiz, then send it to the Allfather with your secret PIN. When he records it you earn 100 XP and a cash reward in your real account.</p>
-          <p>${v.done.size}/${QUESTS.length} quests complete${pending ? ` · ${pending} waiting for the Allfather` : ''}</p></div>
+        el.innerHTML = `<div class="panel"><h2>📜 QUESTS</h2><p class="small dim">Read the lesson, pass the quiz, then log it in the Allfather's book with your secret PIN. You earn 100 XP right away, and a cash reward when he pays it into your real account.</p>
+          <p>${v.done.size}/${QUESTS.length} quests complete${pending ? ` · ${pending} not sent yet` : ''}</p></div>
           ${[...new Set(QUESTS.map((q) => q.chapter))].map((ch) => { const list = QUESTS.filter((q) => q.chapter === ch); return `<div class="panel"><h2>${esc(ch.toUpperCase())} · ${list.filter((q) => v.done.has(q.id)).length}/${list.length}</h2>
           <div class="cards">${list.map((q) => {
             const paid = v.paid.has(q.id), done = paid || v.local.has(q.id); // done on this device, or recorded in the ledger
             return `<div class="card ${paid ? 'done' : ''}"><h3>${q.icon} ${esc(q.title)}</h3>
-              <span class="tag ${paid ? 'ok' : 'wait'}">${paid ? (v.rewards[q.id] > 0 ? money(v.rewards[q.id]) + ' PAID' : 'RECORDED') : v.sent.has(q.id) ? money(q.reward, false) + ': SENT' : done ? money(q.reward, false) + ': NOT SENT YET' : money(q.reward, false) + ' REWARD'}</span><span class="tag ${paid ? 'ok' : done ? 'wait' : ''}">${paid ? 'COMPLETE' : done ? '+100 XP WHEN RECORDED' : '+100 XP'}</span><br>
-              <button class="btn ${done ? 'ghost' : ''}" data-quest="${q.id}">${done ? 'Read again' : 'Start quest'}</button>${done && !paid ? ` <button class="btn" data-proof="${q.id}">${v.sent.has(q.id) ? 'Show it' : 'Send it'}</button>` : ''}</div>`;
+              <span class="tag ${paid ? 'ok' : 'wait'}">${paid ? (v.rewards[q.id] > 0 ? money(v.rewards[q.id]) + ' PAID' : v.owed.has(q.id) ? money(q.reward, false) + ' COMING' : 'RECORDED') : done ? money(q.reward, false) + ': NOT SENT YET' : money(q.reward, false) + ' REWARD'}</span><span class="tag ${paid ? 'ok' : done ? 'wait' : ''}">${paid ? 'COMPLETE' : done ? '+100 XP WHEN SENT' : '+100 XP'}</span><br>
+              <button class="btn ${done ? 'ghost' : ''}" data-quest="${q.id}">${done ? 'Read again' : 'Start quest'}</button>${done && !paid ? ` <button class="btn" data-proof="${q.id}">Send it</button>` : ''}</div>`;
           }).join('')}</div></div>`; }).join('')}`;
         el.querySelectorAll('[data-proof]').forEach((b) => (b.onclick = () => { blip([523, 784]); inQuest = true; showProof(el, QUESTS.find((q) => q.id === b.dataset.proof), v.when[b.dataset.proof], false); }));
         el.querySelectorAll('[data-quest]').forEach((b) => (b.onclick = () => playQuest(el, QUESTS.find((q) => q.id === b.dataset.quest), v)));
@@ -709,7 +713,7 @@
           if (first) store.set('quests:' + me.id, { ...v.when, [q.id]: day });
           blip([523, 659, 784, 1047]);
           if (first) toast('QUIZ PASSED!');
-          showProof(el, q, day, v.paid.has(q.id), v.rewards[q.id]);
+          showProof(el, q, day, v.paid.has(q.id), v.rewards[q.id], v.owed.has(q.id));
         };
         draw();
         window.scrollTo({ top: 0 });
@@ -737,23 +741,26 @@
         run();
       }
 
-      /** The end of a quest: the certificate, and under it the quiz going to the Allfather's book (or what he recorded for it). */
-      function showProof(el, q, day, paid, got = 0) {
+      /** The end of a quest: the certificate, and under it the quiz being logged in the Allfather's book (or what he paid for it). */
+      function showProof(el, q, day, paid, got = 0, owed = false) {
+        const prize = paid ? (got > 0 ? money(got) + ' PAID' : owed ? money(q.reward, false) + ' COMING' : 'RECORDED') : money(q.reward, false) + ' REWARD';
+        const words = paid ? (got > 0 ? 'Paid into your account. Nice work!' : owed ? 'Logged in the Allfather\'s book. Your reward shows in your Vault when he pays it in.' : 'Recorded by the Allfather. Nice work!') : 'Log it in the Allfather\'s book: +100 XP right away, and the money in your Vault when he pays it in.';
         el.innerHTML = `<div class="panel" style="text-align:center"><h2>${q.icon} ${paid ? 'QUEST COMPLETE' : 'QUIZ PASSED'}</h2>
           <canvas id="elder" class="solo" width="20" height="20" role="img" aria-label="The Allfather cheers"></canvas>
           <div class="ticket"><div class="small dim">${paid ? 'QUEST COMPLETE' : 'QUIZ PASSED'}</div><p class="gold" style="margin:6px 0">${esc(me.title)}</p>
             <p class="lesson">mastered <b>${esc(q.title)}</b><br><span class="small dim">${q.quiz.length}/${q.quiz.length} correct${day ? ' · ' + esc(niceDate(day)) : ''}</span></p>
-            <div class="px gold" style="font-size:18px">${paid ? (got > 0 ? money(got) + ' PAID' : 'RECORDED') : money(q.reward, false) + ' REWARD'}</div>
-            <p style="margin-top:10px">${paid ? (got > 0 ? 'Paid into your account. Nice work!' : 'Recorded by the Allfather. Nice work!') : 'When the Allfather marks it in his book, the quest counts: +100 XP and the money in your Vault.'}</p>${paid ? '' : '<div id="post" aria-live="polite"></div>'}</div>
+            <div class="px gold" style="font-size:18px">${prize}</div>
+            <p style="margin-top:10px">${words}</p>${paid ? '' : '<div id="post" aria-live="polite"></div>'}</div>
           <p style="margin-top:14px"><button class="btn ghost" id="done">Back to quests</button></p></div>`;
         $('#done').onclick = render;
         const mood = { talking: false, mood: 'cheer', at: performance.now() / 1000 };
         stage(el, mood);
         $('#elder').onclick = () => (mood.at = performance.now() / 1000); // tap him and he cheers again
-        const sent = '<p class="up">✔ Sent! It is in the Allfather\'s book, waiting for him.</p>';
-        if (paid) { /* nothing left to send */ }
-        else if (book.pending[me.id]?.[q.id]) $('#post').innerHTML = sent;
-        else sendToBook($('#post'), { action: 'pass', quest: q.id, title: q.title }, sent, () => ((book.pending[me.id] ??= {})[q.id] ??= day || localDay()));
+        if (!paid) sendToBook($('#post'), { action: 'pass', quest: q.id, title: q.title }, '<p class="up">✔ Logged! Quest complete: +100 XP.</p>', () => {
+          mergeBook([...book.rows, { p: me.id, q: q.id, s: 'done', a: 0, d: day || localDay() }]); // it counts at once, here and (from the book) everywhere
+          me = ledger.players.find((p) => p.id === me.id);
+          toast('QUEST COMPLETE!<br>+100 XP');
+        });
         window.scrollTo({ top: 0 });
       }
 
