@@ -276,6 +276,7 @@ describe('investor tycoon quest book', () => {
   function boot() {
     const tabs: Record<string, Cell[][]> = {
       Quests: [['When', 'Player', 'Quest', 'Title', 'Status', 'Amount', 'Paid on', 'Note']],
+      Requests: [['When', 'Player', 'Kind', 'Request', 'Status', 'Note']],
       Pins: [
         ['Player', 'PIN'],
         ['robert', 4321],
@@ -291,6 +292,7 @@ describe('investor tycoon quest book', () => {
         getDisplayValues: () => tabs[name].map((r) => r.map((c) => (typeof c === 'string' ? c : String(c)))),
       }),
       appendRow: (r: Cell[]) => tabs[name].push(r),
+      getLastRow: () => tabs[name].length,
     });
     const scope: Record<string, unknown> = {
       SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: sheet }) },
@@ -373,6 +375,31 @@ describe('investor tycoon quest book', () => {
     expect(b.raw({ postData: { contents: 'null' } }).error).toBe('bad');
     expect(b.raw({ postData: { contents: '{' } }).error).toBe('bad');
     expect(b.post({ ...pass, pin: undefined }).error).toBe('pin');
+  });
+
+  it('takes a trade ticket with the PIN, as plain text that can never be a formula', () => {
+    const b = boot();
+    const ask = { action: 'request', player: 'robert', pin: '4321', kind: 'buy', text: 'BUY 1 × VOO. Why: I like it' };
+    expect(b.post({ ...ask, pin: '0' }).error).toBe('pin');
+    expect(b.post({ ...ask, kind: 'steal' }).error).toBe('bad');
+    expect(b.post({ ...ask, text: '' }).error).toBe('bad');
+    expect(b.post(ask)).toEqual({ ok: true });
+    expect(b.post({ ...ask, text: '=IMPORTXML("x")\n' + 'a'.repeat(900) })).toEqual({ ok: true });
+    expect(b.tabs.Requests).toHaveLength(3);
+    expect(b.tabs.Requests[1].slice(1)).toEqual(['robert', 'buy', 'BUY 1 × VOO. Why: I like it', 'new', '']);
+    const odd = String(b.tabs.Requests[2][3]);
+    expect(odd.startsWith("'=")).toBe(true);
+    expect(odd).toHaveLength(501); // the limit, plus the quote that disarms it
+    expect(odd).not.toContain('\n');
+    expect(b.post({ ...pass, title: '=1+1' })).toEqual({ ok: true, status: 'pending' });
+    expect(b.tabs.Quests[1][3]).toBe("'=1+1");
+    expect(b.mails).toHaveLength(3);
+    expect(b.list().rows).toHaveLength(1); // requests are never listed to the public
+  });
+
+  it('the page has no way to send but the PIN', () => {
+    const page = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+    expect(page).not.toMatch(/clipboard|navigator\.share|text it to|text your/i);
   });
 
   it('accounts.json names the book only by a Google script address, and holds no PIN', () => {

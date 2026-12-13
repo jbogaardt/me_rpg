@@ -6,6 +6,8 @@
 // Tabs (made by setup()):
 //   Quests: When | Player | Quest | Title | Status | Amount | Paid on | Note
 //           Status is pending, paid, recorded (counts, no money) or rejected (the player may try again).
+//   Requests: When | Player | Kind | Request | Status | Note     trade tickets (buy, sell, add money, take money out);
+//           Status is new, done or declined. The owner places the real trade; this tab is only the inbox.
 //   Pins:   Player | PIN     one row per player; the PIN is typed once on each device and never leaves this sheet.
 //
 // The web app's address is public (the site's source is public), so every write needs the player's PIN, wrong PINs
@@ -14,6 +16,8 @@
 var NOTIFY = true; // email the sheet's owner when a quiz is passed (uses the owner's own address; none is stored here)
 var STATUSES = ['pending', 'paid', 'recorded', 'rejected'];
 var MAX_FAILS = 8; // wrong PINs allowed per player per hour
+var KINDS = ['buy', 'sell', 'add', 'out'];
+var REQUEST_STATUSES = ['new', 'done', 'declined'];
 var MAX_ROWS = 2000; // a full book refuses new rows rather than growing without end
 
 /** Run once from the script editor: makes the two tabs with their headings and the status drop-down. */
@@ -25,6 +29,12 @@ function setup() {
   var rule = SpreadsheetApp.newDataValidation().requireValueInList(STATUSES, true).build();
   quests.getRange('E2:E').setDataValidation(rule);
   quests.setFrozenRows(1);
+  var requests = book.getSheetByName('Requests') || book.insertSheet('Requests');
+  if (requests.getLastRow() === 0) requests.appendRow(['When', 'Player', 'Kind', 'Request', 'Status', 'Note']);
+  requests
+    .getRange('E2:E')
+    .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(REQUEST_STATUSES, true).build());
+  requests.setFrozenRows(1);
   var pins = book.getSheetByName('Pins') || book.insertSheet('Pins');
   pins.getRange('B:B').setNumberFormat('@'); // plain text, so a PIN such as 0421 keeps its leading zero
   if (pins.getLastRow() === 0) {
@@ -37,6 +47,25 @@ function setup() {
 
 function reply(body) {
   return ContentService.createTextOutput(JSON.stringify(body)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/** Text from a stranger, made safe for a cell: one line, a length limit, and never read as a formula. */
+function safe(value, max) {
+  var text = String(value == null ? '' : value)
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .trim()
+    .slice(0, max);
+  return /^[=+\-@]/.test(text) ? "'" + text : text;
+}
+
+/** Mail the owner, if there is mail left today. Mail can never fail a submission: the row is what matters. */
+function tell(subject, body) {
+  if (!NOTIFY) return;
+  try {
+    if (MailApp.getRemainingDailyQuota() > 0) MailApp.sendEmail(Session.getEffectiveUser().getEmail(), subject, body);
+  } catch (err) {
+    // no mail permission or quota
+  }
 }
 
 function day(value) {
@@ -91,7 +120,7 @@ function doGet() {
   return reply({ ok: true, rows: listRows() });
 }
 
-/** Body (sent as plain text so the browser needs no preflight): { action: 'pass' | 'check', player, pin, quest, title }. */
+/** Body (sent as plain text so the browser needs no preflight): { action: 'pass', player, pin, quest, title }, { action: 'request', player, pin, kind, text } or { action: 'check', player, pin }. */
 function doPost(e) {
   var body;
   try {
@@ -104,7 +133,7 @@ function doPost(e) {
     .trim()
     .toLowerCase();
   var quest = String(body.quest || '');
-  var title = String(body.title || '').slice(0, 80);
+  var title = safe(body.title, 80);
   if (!/^[a-z]{1,24}$/.test(player)) return reply({ ok: false, error: 'bad' });
   var lock = LockService.getScriptLock();
   try {
@@ -116,6 +145,16 @@ function doPost(e) {
     var pin = checkPin(player, body.pin);
     if (pin !== 'ok') return reply({ ok: false, error: pin });
     if (body.action === 'check') return reply({ ok: true });
+    if (body.action === 'request') {
+      var text = safe(body.text, 500);
+      if (KINDS.indexOf(body.kind) < 0 || !text) return reply({ ok: false, error: 'bad' });
+      var inbox = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Requests');
+      if (!inbox) return reply({ ok: false, error: 'bad' }); // setup() has not been run since requests were added
+      if (inbox.getLastRow() > MAX_ROWS) return reply({ ok: false, error: 'full' });
+      inbox.appendRow([new Date(), player, body.kind, text, 'new', '']);
+      tell('Investor Tycoon: trade ticket from ' + player, player + ' asks: ' + text);
+      return reply({ ok: true });
+    }
     if (body.action !== 'pass' || !/^[a-z0-9]{1,24}$/.test(quest)) return reply({ ok: false, error: 'bad' });
     var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Quests');
     var values = sheet.getDataRange().getValues();
@@ -130,24 +169,15 @@ function doPost(e) {
     }
     if (values.length > MAX_ROWS) return reply({ ok: false, error: 'full' });
     sheet.appendRow([new Date(), player, quest, title, 'pending', '', '', '']);
-    if (NOTIFY) {
-      // out of mail for the day, or no permission: the row is what matters, so mail can never fail a quest
-      try {
-        if (MailApp.getRemainingDailyQuota() > 0)
-          MailApp.sendEmail(
-            Session.getEffectiveUser().getEmail(),
-            'Investor Tycoon: ' + player + ' passed "' + title + '"',
-            player +
-              ' passed the quest "' +
-              title +
-              '" (' +
-              quest +
-              '). Set its Status to paid (with an Amount) or recorded in the Quests tab.',
-          );
-      } catch (err) {
-        // no mail permission or quota: the row is what matters
-      }
-    }
+    tell(
+      'Investor Tycoon: ' + player + ' passed "' + title + '"',
+      player +
+        ' passed "' +
+        title +
+        '" (' +
+        quest +
+        '). Set its Status to paid (with an Amount) or recorded in Quests.',
+    );
     return reply({ ok: true, status: 'pending' });
   } finally {
     lock.releaseLock();
