@@ -224,11 +224,11 @@
     },
     "VBIL": {
       "kind": "Treasury bills · cash that earns",
-      "text": "A fund of US Treasury bills: very short loans to the US government, about as safe as investing gets. It pays interest of around 4% a year right now, compared with about 0.5% in a typical savings account. The price barely moves; the interest arrives as monthly dividends. The rate changes when interest rates change."
+      "text": "A fund of US Treasury bills: very short loans to the US government, about as safe as investing gets. It pays interest of around 4% a year right now, compared with about 0.5% in a typical savings account. The price barely moves; the interest arrives as monthly dividends. The rate changes when interest rates change. This is where money you need within a year or two belongs."
     },
     "VTI": {
       "kind": "Broad market fund",
-      "text": "One share owns a tiny piece of almost every public company in the US, thousands of them. If one company stumbles, the others carry on. This is the simplest way to own the whole market, and the base most long-term investors build on."
+      "text": "One share owns a tiny piece of almost every public company in the US, thousands of them. If one company stumbles, the others carry on. This is the simplest way to own the whole market, and the base most long-term investors build on. Money you will not need for five years or more belongs in stocks like this."
     },
     "XOM": {
       "kind": "Energy stock",
