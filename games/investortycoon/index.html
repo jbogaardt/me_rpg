@@ -392,6 +392,7 @@
         const growth = v.total - v.put;
         el.innerHTML = `<div class="panel"><div class="small dim">NET WORTH</div><div class="big">${money(v.total)}</div>
           <p><span class="${cls(v.day)}">${signed(v.day)} last trading day</span> · <span class="${cls(growth)}">${signed(growth)} (${pct(v.put ? growth / v.put : 0)}) since you started</span></p>
+          <p class="small dim">This is today's price tag: what buyers would pay if you sold everything today. It changes every day. You decide if and when to sell, so a down day is not money lost.</p>
           <canvas id="scene" role="img" aria-label="Your kingdom: a pile of gold blocks for your shares and green blocks for your cash"></canvas>
           <p class="small dim" id="unit" style="margin-top:8px"></p></div>
           <div class="tiles">
@@ -466,7 +467,7 @@
         const divs = [...v.utma.dividends].sort((a, b) => b.date.localeCompare(a.date));
         const cash = [...(me.accounts.utma.cash ?? [])].sort((a, b) => b.date.localeCompare(a.date));
         el.innerHTML = `<div class="panel"><h2>🧱 UTMA VAULT · ${money(v.utma.total)}</h2>
-          <p class="small dim">This account legally belongs to you. The Allfather is the custodian who places the trades until you are an adult. "You paid" is your <b>cost basis</b>: the number the Tax Dragon uses to measure your profit.</p>
+          <p class="small dim">This account legally belongs to you. The Allfather is the custodian who places the trades until you are an adult. "You paid" is your <b>cost basis</b>: the number the Tax Dragon uses to measure your profit. "Worth now" is only today's offer from buyers: a gain or loss is on paper until <b>you</b> choose to sell, and you choose when.</p>
           ${lotsTable(v.utma) || '<p>No shares yet.</p>'}${whyTable(v.utma)}
           <p style="margin-top:12px">Cash: <b>${money(v.utma.cash)}</b> <span class="small dim">(dividends and deposits waiting to be invested)</span></p>
           ${divs.length ? `<h3 style="margin-top:14px">DIVIDENDS RECEIVED</h3><table>${divs.map((d) => `<tr><td>${niceDate(d.date)}</td><td>${esc(d.ticker)}</td><td class="num up">${signed(d.amount)}</td></tr>`).join('')}</table>` : '<p class="small dim">No dividends yet. They arrive a few times a year and land in your cash automatically.</p>'}
