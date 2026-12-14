@@ -233,12 +233,60 @@ describe('investor tycoon trophies', () => {
     expect(T.classOf('XYZ', prices, { XYZ: 'bond' })).toBe('bond');
     const { names } = won({
       lots: [
-        { ticker: 'VOO', qty: 1, cost: 90, date: '2026-01-02' },
-        { ticker: 'BND', qty: 1, cost: 70, date: '2026-01-02' },
+        { ticker: 'VOO', qty: 6, cost: 540, date: '2026-01-02' },
+        { ticker: 'BND', qty: 4, cost: 280, date: '2026-01-02' },
       ],
     });
     expect(names).toEqual(
-      expect.arrayContaining(['Fund Collector', 'Whole Market', 'Bond Baron', 'Balanced', 'Sprout']),
+      expect.arrayContaining(['Whole Market', 'Bond Baron', 'Balanced', 'Sprout', 'Double Digits']),
+    );
+  });
+
+  it('gives nothing for the opening portfolio alone: the trophies start above it', () => {
+    const day = '2026-01-02';
+    const qty: Record<string, number> = { NVDA: 2, XOM: 2, SCHD: 2, VBIL: 1, VTI: 1 }; // as the real accounts opened
+    const opening: Account = {
+      lots: Object.entries(qty).map(([ticker, n]) => ({ ticker, qty: n, cost: 100 * n, date: day })),
+    };
+    const flatFor = {
+      tickers: Object.fromEntries(
+        Object.keys(qty).map((t) => [
+          t,
+          { type: ['NVDA', 'XOM'].includes(t) ? 'EQUITY' : 'ETF', closes: [[day, 100]] },
+        ]),
+      ),
+    };
+    const all = T.trophiesFor({
+      utma: L.valueAccount(opening, flatFor, day),
+      trump: L.valueAccount({}, flatFor, day),
+      accounts: [opening, {}],
+      market: flatFor,
+      today: day,
+      done: new Set(),
+      paid: new Set(),
+      questCount: QUESTS.length,
+      rewardsPaid: 0,
+    });
+    expect(all.filter((x) => x.has).map((x) => x.name)).toEqual([]);
+    // the next purchase of something new is what counts
+    const next: Account = { lots: [...(opening.lots ?? []), { ticker: 'VOO', qty: 2, cost: 200, date: '2026-01-05' }] };
+    const after = T.trophiesFor({
+      utma: L.valueAccount(
+        next,
+        { tickers: { ...flatFor.tickers, VOO: { type: 'ETF', closes: [[day, 100]] } } },
+        '2026-01-05',
+      ),
+      trump: L.valueAccount({}, flatFor, day),
+      accounts: [next, {}],
+      market: { tickers: { ...flatFor.tickers, VOO: { type: 'ETF', closes: [[day, 100]] } } },
+      today: '2026-01-05',
+      done: new Set(),
+      paid: new Set(),
+      questCount: QUESTS.length,
+      rewardsPaid: 0,
+    });
+    expect(after.filter((x) => x.has).map((x) => x.name)).toEqual(
+      expect.arrayContaining(['Deal Maker', 'New Territory', 'Fund Collector', 'Double Digits']),
     );
   });
 });

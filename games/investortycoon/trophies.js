@@ -1,6 +1,9 @@
 // Investor Tycoon's trophies: pure rules over an account's picture (no DOM), tested in tools/investorTycoon.test.ts.
 // Nearly every trophy is earned by something real in the ledger (a deposit, a purchase, a sale, time held), so a
 // pushed entry is what unlocks it. Each is { group, icon, name, how, has }.
+// The accounts opened with a five-part portfolio (a growth stock, an energy stock, a dividend fund, Treasury bills and the
+// whole market), so the thresholds start above it: the opening portfolio wins nothing by itself, and the trophies point
+// at the next steps (more depth in each kind, new kinds, deposits, patience, dividends, learning).
 
 // What kind of thing a well-known fund is. A ticker not listed here is a plain 'fund' when the market file says it is
 // an ETF, and otherwise a 'stock'; accounts.json can name others in `classes` ({ "TICKER": "bond" }).
@@ -28,7 +31,7 @@ export function deposits(accounts, today) {
 }
 
 const DEPOSIT_TIERS = [[10, '🪵', 'Wood'], [25, '🪨', 'Stone'], [50, '🟤', 'Copper'], [100, '⚙️', 'Iron'], [250, '🟡', 'Gold'], [500, '🟢', 'Emerald'], [1000, '💠', 'Diamond'], [2500, '🟣', 'Obsidian'], [5000, '⬛', 'Netherite']];
-const WORTH_TIERS = [[1000, '🏦', 'Four Figures'], [1500, '🏠', 'Homesteader'], [2500, '🏡', 'Landowner'], [5000, '🏰', 'Baron'], [10000, '👑', 'Tycoon'], [25000, '🗼', 'Magnate'], [50000, '🌆', 'Mogul'], [100000, '🌍', 'Six Figures']];
+const WORTH_TIERS = [[1500, '🏠', 'Homesteader'], [2500, '🏡', 'Landowner'], [5000, '🏰', 'Baron'], [10000, '👑', 'Tycoon'], [25000, '🗼', 'Magnate'], [50000, '🌆', 'Mogul'], [100000, '🌍', 'Six Figures'], [250000, '🏔️', 'Quarter Million']];
 const usd = (n) => '$' + n.toLocaleString('en-US');
 
 /**
@@ -51,7 +54,12 @@ export function trophiesFor({ utma, trump, accounts, market, today, classes, don
   for (const h of lots) perTicker[h.ticker] = (perTicker[h.ticker] ?? 0) + h.shares;
   const tickers = Object.keys(perTicker);
   const kinds = new Set(tickers.map((t) => classOf(t, market, classes)));
-  const isFund = (k) => k !== 'stock';
+  const funds = tickers.filter((t) => classOf(t, market, classes) !== 'stock');
+  const worthIn = (kind) => lots.filter((h) => classOf(h.ticker, market, classes) === kind).reduce((s, h) => s + h.value, 0);
+  const invested = lots.reduce((s, h) => s + h.value, 0);
+  const opened = bought.reduce((m, l) => (l.date < m ? l.date : m), today); // the account's first day
+  const starters = new Set(bought.filter((l) => l.date === opened).map((l) => l.ticker));
+  const later = bought.filter((l) => l.date > opened);
   const best = lots.reduce((m, h) => Math.max(m, h.basis ? h.gain / h.basis : 0), 0);
   const worst = lots.reduce((m, h) => Math.min(m, h.basis ? h.gain / h.basis : 0), 0);
   const buyMonths = new Set([...bought.filter((l) => !l.fromCash).map((l) => l.date.slice(0, 7)), ...dep.months]);
@@ -59,24 +67,24 @@ export function trophiesFor({ utma, trump, accounts, market, today, classes, don
   const add = (group, icon, name, how, has) => out.push({ group, icon, name, how, has: !!has });
 
   // What you own
-  add('Collection', '🧱', 'First Share', 'Own your first share', lots.length > 0);
-  add('Collection', '📚', 'Stacker', 'Own 2 or more shares of the same thing', Object.values(perTicker).some((n) => n >= 2));
-  add('Collection', '🖐️', 'High Five', 'Own 5 shares in all', shares >= 5);
+  add('Collection', '📚', 'Stacker', 'Own 5 shares of the same thing', Object.values(perTicker).some((n) => n >= 5));
   add('Collection', '🔟', 'Double Digits', 'Own 10 shares in all', shares >= 10);
-  add('Collection', '🧺', 'Many Baskets', 'Own 3 different tickers', tickers.length >= 3);
-  add('Collection', '🎒', 'Collector', 'Own 5 different tickers', tickers.length >= 5);
-  add('Collection', '🗃️', 'Curator', 'Own 10 different tickers', tickers.length >= 10);
-  add('Collection', '📦', 'Fund Collector', 'Own an ETF: one share that holds hundreds of companies', [...kinds].some(isFund));
-  add('Collection', '🇺🇸', 'Whole Market', 'Own a fund that tracks the whole US market or the S&P 500', kinds.has('broad'));
-  add('Collection', '📜', 'Bond Baron', 'Own a bond fund: fixed income that pays you interest', kinds.has('bond'));
+  add('Collection', '🖐️', 'Quarter Century', 'Own 25 shares in all', shares >= 25);
+  add('Collection', '🧱', 'Half Century', 'Own 50 shares in all', shares >= 50);
+  add('Collection', '🧺', 'Many Baskets', 'Own 7 different tickers', tickers.length >= 7);
+  add('Collection', '🎒', 'Collector', 'Own 10 different tickers', tickers.length >= 10);
+  add('Collection', '🗃️', 'Curator', 'Own 15 different tickers', tickers.length >= 15);
+  add('Collection', '📦', 'Fund Collector', 'Own 4 different funds', funds.length >= 4);
+  add('Collection', '🇺🇸', 'Whole Market', 'Have $500 in funds that track the whole US market or the S&P 500', worthIn('broad') >= 500);
+  add('Collection', '📜', 'Bond Baron', 'Have $250 in bond or Treasury bill funds', worthIn('bond') >= 250);
   add('Collection', '🌐', 'World Traveler', 'Own an international fund', kinds.has('world'));
   add('Collection', '🐜', 'Small but Mighty', 'Own a small-company fund', kinds.has('small'));
-  add('Collection', '🌳', 'Dividend Orchard', 'Own a dividend fund', kinds.has('dividend'));
+  add('Collection', '🌳', 'Dividend Orchard', 'Have $250 in dividend funds', worthIn('dividend') >= 250);
   add('Collection', '🏘️', 'Landlord', 'Own a real estate fund', kinds.has('property'));
   add('Collection', '⛏️', 'Gold Miner', 'Own a gold or silver fund', kinds.has('gold'));
   add('Collection', '🤖', 'Tech Wizard', 'Own a technology fund', kinds.has('tech'));
-  add('Collection', '⚖️', 'Balanced', 'Own stocks (or stock funds) and a bond fund at the same time', kinds.has('bond') && kinds.size >= 2);
-  add('Collection', '🎨', 'Full Palette', 'Own 4 different kinds of investment', kinds.size >= 4);
+  add('Collection', '⚖️', 'Balanced', 'Keep a cushion: a fifth or more of your investments in bond or Treasury bill funds', invested > 0 && worthIn('bond') >= invested / 5 && kinds.size >= 2);
+  add('Collection', '🎨', 'Full Palette', 'Own 6 different kinds of investment', kinds.size >= 6);
 
   // Cash deposited, counted over the whole life of the account
   add('Deposits', '🪙', 'Saver', 'Deposit cash into your account', dep.count >= 1);
@@ -98,7 +106,7 @@ export function trophiesFor({ utma, trump, accounts, market, today, classes, don
   add('Patience', '⏳', 'Long-Term Legend', 'Hold a share for more than a year', oldest > 365);
   add('Patience', '🗿', 'Stone Patience', 'Hold a share for 2 years', oldest >= 730);
   add('Patience', '🐉', 'Ancient One', 'Hold a share for 5 years', oldest >= 1826);
-  add('Patience', '🧊', 'Steady Hands', 'Keep holding while the price is below what you paid', lots.some((h) => h.gain < 0));
+  add('Patience', '🧊', 'Steady Hands', 'Keep holding something below what you paid for 30 days or more', lots.some((h) => h.gain < 0 && h.held >= 30));
   add('Patience', '⛈️', 'Storm Rider', 'Keep holding something that is down 10% or more', worst <= -0.1);
 
   // Growth
@@ -119,8 +127,8 @@ export function trophiesFor({ utma, trump, accounts, market, today, classes, don
   add('Dividends', '♻️', 'Recycler', 'Buy a share with the cash in your account', bought.some((l) => l.fromCash));
 
   // Deals
-  add('Deals', '🛒', 'Deal Maker', 'Buy a share after your very first one', bought.length >= 2);
-  add('Deals', '🧭', 'New Territory', 'Buy a company or fund you did not own before', new Set(bought.map((l) => l.ticker)).size >= 2);
+  add('Deals', '🛒', 'Deal Maker', 'Buy shares after the day your account opened', later.length >= 1);
+  add('Deals', '🧭', 'New Territory', 'Buy a company or fund you did not start with', later.some((l) => !starters.has(l.ticker)));
   add('Deals', '📉', 'Dip Buyer', 'Buy more of something for less than you paid before', bought.some((l) => bought.some((o) => o.ticker === l.ticker && o.date < l.date && l.cost / l.qty < o.cost / o.qty)));
   add('Deals', '🏷️', 'First Sale', 'Sell a share', sold.length > 0);
   add('Deals', '🎯', 'Profit Taker', 'Sell a share for more than you paid', sold.some((r) => r.proceeds > r.basis));
