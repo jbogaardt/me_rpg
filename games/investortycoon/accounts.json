@@ -6,7 +6,7 @@
     "childRate": 0.1,
     "parentRate": 0.15
   },
-  "watch": ["NVDA", "SCHD", "VBIL", "VTI", "XOM", "COST", "VOO", "AAPL", "MSFT", "DIS", "NKE", "RBLX", "MCD"],
+  "watch": ["NVDA", "SCHD", "VBIL", "VTI", "XOM", "VOO", "AAPL", "MSFT", "DIS", "NKE", "RBLX", "MCD"],
   "players": [
     {
       "id": "robert",
@@ -18,55 +18,37 @@
         "utma": {
           "lots": [
             {
-              "ticker": "COST",
-              "qty": 1,
-              "cost": 1077.06,
-              "date": "2026-12-01"
-            },
-            {
               "ticker": "NVDA",
               "qty": 2,
               "cost": 252.52,
-              "date": "2026-12-14",
-              "fromCash": true
+              "date": "2026-12-14"
             },
             {
               "ticker": "SCHD",
               "qty": 2,
               "cost": 67.48,
-              "date": "2026-12-14",
-              "fromCash": true
+              "date": "2026-12-14"
             },
             {
               "ticker": "VBIL",
               "qty": 1,
               "cost": 75.64,
-              "date": "2026-12-14",
-              "fromCash": true
+              "date": "2026-12-14"
             },
             {
               "ticker": "VTI",
               "qty": 1,
               "cost": 347.42,
-              "date": "2026-12-14",
-              "fromCash": true
+              "date": "2026-12-14"
             },
             {
               "ticker": "XOM",
               "qty": 2,
               "cost": 301.94,
-              "date": "2026-12-14",
-              "fromCash": true
-            }
-          ],
-          "sales": [
-            {
-              "ticker": "COST",
-              "qty": 1,
-              "proceeds": 1045.0,
               "date": "2026-12-14"
             }
           ],
+          "sales": [],
           "cash": []
         },
         "trump": {
@@ -86,55 +68,37 @@
         "utma": {
           "lots": [
             {
-              "ticker": "COST",
-              "qty": 1,
-              "cost": 1077.06,
-              "date": "2026-12-01"
-            },
-            {
               "ticker": "NVDA",
               "qty": 2,
               "cost": 252.52,
-              "date": "2026-12-14",
-              "fromCash": true
+              "date": "2026-12-14"
             },
             {
               "ticker": "SCHD",
               "qty": 2,
               "cost": 67.48,
-              "date": "2026-12-14",
-              "fromCash": true
+              "date": "2026-12-14"
             },
             {
               "ticker": "VBIL",
               "qty": 1,
               "cost": 75.64,
-              "date": "2026-12-14",
-              "fromCash": true
+              "date": "2026-12-14"
             },
             {
               "ticker": "VTI",
               "qty": 1,
               "cost": 347.42,
-              "date": "2026-12-14",
-              "fromCash": true
+              "date": "2026-12-14"
             },
             {
               "ticker": "XOM",
               "qty": 2,
               "cost": 301.94,
-              "date": "2026-12-14",
-              "fromCash": true
-            }
-          ],
-          "sales": [
-            {
-              "ticker": "COST",
-              "qty": 1,
-              "proceeds": 1045.0,
               "date": "2026-12-14"
             }
           ],
+          "sales": [],
           "cash": []
         },
         "trump": {
@@ -154,55 +118,37 @@
         "utma": {
           "lots": [
             {
-              "ticker": "COST",
-              "qty": 1,
-              "cost": 1077.06,
-              "date": "2026-12-01"
-            },
-            {
               "ticker": "NVDA",
               "qty": 2,
               "cost": 252.52,
-              "date": "2026-12-14",
-              "fromCash": true
+              "date": "2026-12-14"
             },
             {
               "ticker": "SCHD",
               "qty": 2,
               "cost": 67.48,
-              "date": "2026-12-14",
-              "fromCash": true
+              "date": "2026-12-14"
             },
             {
               "ticker": "VBIL",
               "qty": 1,
               "cost": 75.64,
-              "date": "2026-12-14",
-              "fromCash": true
+              "date": "2026-12-14"
             },
             {
               "ticker": "VTI",
               "qty": 1,
               "cost": 347.42,
-              "date": "2026-12-14",
-              "fromCash": true
+              "date": "2026-12-14"
             },
             {
               "ticker": "XOM",
               "qty": 2,
               "cost": 301.94,
-              "date": "2026-12-14",
-              "fromCash": true
-            }
-          ],
-          "sales": [
-            {
-              "ticker": "COST",
-              "qty": 1,
-              "proceeds": 1045.0,
               "date": "2026-12-14"
             }
           ],
+          "sales": [],
           "cash": []
         },
         "trump": {

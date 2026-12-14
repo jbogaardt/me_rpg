@@ -9,11 +9,11 @@
 export const QUESTS = [
   // ---- Chapter: first steps
   { id: 'share', chapter: 'First steps', icon: '🧱', title: 'What is a share?', reward: 1,
-    cards: ['A company like Costco is split into millions of tiny equal pieces called <b>shares</b>. If you own one share, you own a real (tiny!) piece of every Costco warehouse, forklift and hot dog stand.',
+    cards: ['A company like ExxonMobil is split into billions of tiny equal pieces called <b>shares</b>. If you own one share, you own a real (tiny!) piece of every ExxonMobil oil well, refinery and tanker truck.',
       'Shares are traded on the <b>stock market</b>. The price changes every day because buyers and sellers keep changing their minds about what the company is worth.',
-      'Each share has a short nickname called a <b>ticker</b>. Costco is <b>COST</b>. Your <b>market value</b> is simply: shares you own × today\'s price.'],
-    quiz: [{ q: 'You own 1 share of COST. What do you really own?', a: ['A coupon for free hot dogs', 'A tiny piece of the whole company', 'A loan you gave to Costco'], right: 1, why: 'A share is ownership. You are a part-owner of Costco!' },
-      { q: 'Why does the price of a share change every day?', a: ['Buyers and sellers keep agreeing on new prices', 'The government sets it each morning', 'Costco changes it when it wants'], right: 0, why: 'A price is just the latest deal between a buyer and a seller.' },
+      'Each share has a short nickname called a <b>ticker</b>. ExxonMobil is <b>XOM</b>. Your <b>market value</b> is simply: shares you own × today\'s price.'],
+    quiz: [{ q: 'You own 1 share of XOM. What do you really own?', a: ['A coupon for free gas', 'A tiny piece of the whole company', 'A loan you gave to ExxonMobil'], right: 1, why: 'A share is ownership. You are a part-owner of ExxonMobil!' },
+      { q: 'Why does the price of a share change every day?', a: ['Buyers and sellers keep agreeing on new prices', 'The government sets it each morning', 'The company changes it when it wants'], right: 0, why: 'A price is just the latest deal between a buyer and a seller.' },
       { q: 'You own 2 shares and the price is $500. What is your market value?', a: ['$500', '$250', '$1,000'], right: 2, why: 'Shares × price = 2 × $500 = $1,000.' }] },
   { id: 'compound', chapter: 'First steps', icon: '❄️', title: 'The snowball: compounding', reward: 1,
     cards: ['When your money earns money, and then <b>those earnings earn money too</b>, that is <b>compounding</b>. It works like a snowball rolling downhill: the bigger it gets, the faster it grows.',
