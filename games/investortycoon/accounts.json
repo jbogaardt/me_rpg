@@ -6,7 +6,7 @@
     "childRate": 0.1,
     "parentRate": 0.15
   },
-  "watch": ["COST", "VOO", "AAPL", "MSFT", "DIS", "NKE", "RBLX", "MCD"],
+  "watch": ["NVDA", "SCHD", "VBIL", "VTI", "XOM", "COST", "VOO", "AAPL", "MSFT", "DIS", "NKE", "RBLX", "MCD"],
   "players": [
     {
       "id": "robert",
@@ -16,11 +16,64 @@
       "color": "#d94a3d",
       "accounts": {
         "utma": {
-          "lots": [{ "ticker": "COST", "qty": 1, "cost": 1077.06, "date": "2026-12-01" }],
-          "sales": [],
+          "lots": [
+            {
+              "ticker": "COST",
+              "qty": 1,
+              "cost": 1077.06,
+              "date": "2026-12-01"
+            },
+            {
+              "ticker": "NVDA",
+              "qty": 2,
+              "cost": 252.52,
+              "date": "2026-12-14",
+              "fromCash": true
+            },
+            {
+              "ticker": "SCHD",
+              "qty": 2,
+              "cost": 67.48,
+              "date": "2026-12-14",
+              "fromCash": true
+            },
+            {
+              "ticker": "VBIL",
+              "qty": 1,
+              "cost": 75.64,
+              "date": "2026-12-14",
+              "fromCash": true
+            },
+            {
+              "ticker": "VTI",
+              "qty": 1,
+              "cost": 347.42,
+              "date": "2026-12-14",
+              "fromCash": true
+            },
+            {
+              "ticker": "XOM",
+              "qty": 2,
+              "cost": 301.94,
+              "date": "2026-12-14",
+              "fromCash": true
+            }
+          ],
+          "sales": [
+            {
+              "ticker": "COST",
+              "qty": 1,
+              "proceeds": 1045.0,
+              "date": "2026-12-14"
+            }
+          ],
           "cash": []
         },
-        "trump": { "lots": [], "sales": [], "cash": [] }
+        "trump": {
+          "lots": [],
+          "sales": [],
+          "cash": []
+        }
       }
     },
     {
@@ -31,11 +84,64 @@
       "color": "#3d7dd9",
       "accounts": {
         "utma": {
-          "lots": [{ "ticker": "COST", "qty": 1, "cost": 1077.06, "date": "2026-12-01" }],
-          "sales": [],
+          "lots": [
+            {
+              "ticker": "COST",
+              "qty": 1,
+              "cost": 1077.06,
+              "date": "2026-12-01"
+            },
+            {
+              "ticker": "NVDA",
+              "qty": 2,
+              "cost": 252.52,
+              "date": "2026-12-14",
+              "fromCash": true
+            },
+            {
+              "ticker": "SCHD",
+              "qty": 2,
+              "cost": 67.48,
+              "date": "2026-12-14",
+              "fromCash": true
+            },
+            {
+              "ticker": "VBIL",
+              "qty": 1,
+              "cost": 75.64,
+              "date": "2026-12-14",
+              "fromCash": true
+            },
+            {
+              "ticker": "VTI",
+              "qty": 1,
+              "cost": 347.42,
+              "date": "2026-12-14",
+              "fromCash": true
+            },
+            {
+              "ticker": "XOM",
+              "qty": 2,
+              "cost": 301.94,
+              "date": "2026-12-14",
+              "fromCash": true
+            }
+          ],
+          "sales": [
+            {
+              "ticker": "COST",
+              "qty": 1,
+              "proceeds": 1045.0,
+              "date": "2026-12-14"
+            }
+          ],
           "cash": []
         },
-        "trump": { "lots": [], "sales": [], "cash": [] }
+        "trump": {
+          "lots": [],
+          "sales": [],
+          "cash": []
+        }
       }
     },
     {
@@ -46,12 +152,87 @@
       "color": "#a45bd6",
       "accounts": {
         "utma": {
-          "lots": [{ "ticker": "COST", "qty": 1, "cost": 1077.06, "date": "2026-12-01" }],
-          "sales": [],
+          "lots": [
+            {
+              "ticker": "COST",
+              "qty": 1,
+              "cost": 1077.06,
+              "date": "2026-12-01"
+            },
+            {
+              "ticker": "NVDA",
+              "qty": 2,
+              "cost": 252.52,
+              "date": "2026-12-14",
+              "fromCash": true
+            },
+            {
+              "ticker": "SCHD",
+              "qty": 2,
+              "cost": 67.48,
+              "date": "2026-12-14",
+              "fromCash": true
+            },
+            {
+              "ticker": "VBIL",
+              "qty": 1,
+              "cost": 75.64,
+              "date": "2026-12-14",
+              "fromCash": true
+            },
+            {
+              "ticker": "VTI",
+              "qty": 1,
+              "cost": 347.42,
+              "date": "2026-12-14",
+              "fromCash": true
+            },
+            {
+              "ticker": "XOM",
+              "qty": 2,
+              "cost": 301.94,
+              "date": "2026-12-14",
+              "fromCash": true
+            }
+          ],
+          "sales": [
+            {
+              "ticker": "COST",
+              "qty": 1,
+              "proceeds": 1045.0,
+              "date": "2026-12-14"
+            }
+          ],
           "cash": []
         },
-        "trump": { "lots": [], "sales": [], "cash": [] }
+        "trump": {
+          "lots": [],
+          "sales": [],
+          "cash": []
+        }
       }
     }
-  ]
+  ],
+  "why": {
+    "NVDA": {
+      "kind": "Growth stock · technology",
+      "text": "NVIDIA makes the chips that power AI. Investors pay a high price for it because they expect its profits to keep growing fast. That is the bet, and it is a speculative one: if the AI boom cools, a growth stock like this can fall hard. Watch how much it swings compared with the others."
+    },
+    "SCHD": {
+      "kind": "Dividend fund",
+      "text": "A fund of about 100 US companies with a long record of paying and raising dividends. It is your dividend snowball: the cash it pays lands in your account, gets reinvested in more shares, and those shares pay dividends too."
+    },
+    "VBIL": {
+      "kind": "Treasury bills · cash that earns",
+      "text": "A fund of US Treasury bills: very short loans to the US government, about as safe as investing gets. It pays interest of around 4% a year right now, compared with about 0.5% in a typical savings account. The price barely moves; the interest arrives as monthly dividends. The rate changes when interest rates change."
+    },
+    "VTI": {
+      "kind": "Broad market fund",
+      "text": "One share owns a tiny piece of almost every public company in the US, thousands of them. If one company stumbles, the others carry on. This is the simplest way to own the whole market, and the base most long-term investors build on."
+    },
+    "XOM": {
+      "kind": "Energy stock",
+      "text": "ExxonMobil finds, pumps and refines oil and gas. Energy stocks tend to rise when oil prices rise and often move differently from tech stocks, which is why owning one spreads your risk. It also pays a dividend."
+    }
+  }
 }

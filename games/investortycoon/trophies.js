@@ -6,7 +6,7 @@
 // an ETF, and otherwise a 'stock'; accounts.json can name others in `classes` ({ "TICKER": "bond" }).
 const FUNDS = {
   broad: ['VOO', 'SPY', 'IVV', 'SPLG', 'VTI', 'ITOT', 'SCHB', 'SCHX', 'VV'],
-  bond: ['BND', 'AGG', 'SCHZ', 'TLT', 'IEF', 'SHY', 'GOVT', 'VGIT', 'VGSH', 'BSV', 'BIV', 'LQD', 'VCIT', 'HYG', 'TIP', 'VTIP', 'MUB', 'SGOV', 'BIL', 'BNDX'],
+  bond: ['BND', 'AGG', 'SCHZ', 'TLT', 'IEF', 'SHY', 'GOVT', 'VGIT', 'VGSH', 'BSV', 'BIV', 'LQD', 'VCIT', 'HYG', 'TIP', 'VTIP', 'MUB', 'SGOV', 'BIL', 'VBIL', 'BNDX'],
   world: ['VXUS', 'IXUS', 'VEA', 'IEFA', 'EFA', 'VWO', 'IEMG', 'EEM', 'VT', 'VEU', 'SCHF'],
   small: ['IWM', 'VB', 'IJR', 'SCHA', 'VBR', 'VTWO'],
   dividend: ['SCHD', 'VYM', 'VIG', 'DGRO', 'DVY', 'SDY', 'NOBL'],

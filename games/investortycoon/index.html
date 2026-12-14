@@ -456,12 +456,18 @@
             <td class="num ${cls(h.gain)}">${signed(h.gain)}<br><span class="small">${pct(h.basis ? h.gain / h.basis : 0)}</span></td>
             <td>${h.held} days<br><span class="tag ${h.longTerm ? 'ok' : 'wait'}">${h.longTerm ? 'LONG-TERM' : 'LONG-TERM IN ' + (366 - h.held) + ' DAYS'}</span></td></tr>`).join('')}</table></div>`;
       }
+      /** Why each holding is in the account (`why` in accounts.json): what kind of thing it is and what it teaches. */
+      function whyTable(view) {
+        const held = [...new Set(view.holdings.map((h) => h.ticker))].filter((t) => ledger.why?.[t]);
+        if (!held.length) return '';
+        return `<h3 style="margin-top:14px">WHY YOU OWN EACH ONE</h3><div class="cards tight">${held.map((t) => `<div class="card"><h3>${esc(t)}</h3><span class="tag">${esc(ledger.why[t].kind)}</span><p class="small" style="margin-top:6px">${esc(ledger.why[t].text)}</p></div>`).join('')}</div>`;
+      }
       function vault(el, v) {
         const divs = [...v.utma.dividends].sort((a, b) => b.date.localeCompare(a.date));
         const cash = [...(me.accounts.utma.cash ?? [])].sort((a, b) => b.date.localeCompare(a.date));
         el.innerHTML = `<div class="panel"><h2>🧱 UTMA VAULT · ${money(v.utma.total)}</h2>
           <p class="small dim">This account legally belongs to you. The Allfather is the custodian who places the trades until you are an adult. "You paid" is your <b>cost basis</b>: the number the Tax Dragon uses to measure your profit.</p>
-          ${lotsTable(v.utma) || '<p>No shares yet.</p>'}
+          ${lotsTable(v.utma) || '<p>No shares yet.</p>'}${whyTable(v.utma)}
           <p style="margin-top:12px">Cash: <b>${money(v.utma.cash)}</b> <span class="small dim">(dividends and deposits waiting to be invested)</span></p>
           ${divs.length ? `<h3 style="margin-top:14px">DIVIDENDS RECEIVED</h3><table>${divs.map((d) => `<tr><td>${niceDate(d.date)}</td><td>${esc(d.ticker)}</td><td class="num up">${signed(d.amount)}</td></tr>`).join('')}</table>` : '<p class="small dim">No dividends yet. They arrive a few times a year and land in your cash automatically.</p>'}
           ${cash.length ? `<h3 style="margin-top:14px">MONEY IN AND OUT</h3><table>${cash.map((c) => `<tr><td>${niceDate(c.date)}</td><td>${esc(c.note ?? (c.quest ? 'Quest reward' : c.amount < 0 ? 'Withdrawal' : 'Deposit'))}</td><td class="num">${signed(c.amount)}</td></tr>`).join('')}</table>` : ''}

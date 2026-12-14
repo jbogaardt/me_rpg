@@ -8,7 +8,7 @@ The repo and site are public. `accounts.json` holds only what the owner chose to
 
 - A lot is assumed paid for from outside (a gift straight into a share) unless `fromCash` is true, in which case its cost comes out of the account's cash.
 - A quest reward is paid by adding a cash entry with `"quest": "<quest id>"`; the page then shows that quest as paid on every device. In practice quests are logged in the quest book (below) instead, which counts the same.
-- `rules` holds the tax year's kiddie-tax numbers (`shield`, `childRate`, `parentRate`): update them each year. `watch` is the Market tab's list.
+- `why` (ticker to a `kind` and a short `text`) explains in the Vault why each holding is in the account; the owner picked the holdings to teach different assets (growth stock, dividend fund, Treasury bills, broad market fund, energy stock), so keep an entry for every ticker held. `rules` holds the tax year's kiddie-tax numbers (`shield`, `childRate`, `parentRate`): update them each year. `watch` is the Market tab's list.
 
 ## Everything else is calculated
 
