@@ -1,6 +1,6 @@
 # Investor Tycoon
 
-A single read-only page (`index.html`, no build step) where three young investors (Robert, Charles, Elisabeth) watch their **real** custodial accounts as a retro game. The aim is engagement and education (junior high to high school level) and a transparent view of assets they legally own. Unlike Me RPG, the look here is retro on purpose (pixel font, block art): the owner asked for it for this audience.
+A single read-only page (`index.html`, no build step) where three young investors (Robert, Charles, Elizabeth; her id stays `elisabeth` so her PIN, saved quizzes and `#elisabeth` link keep working) watch their **real** custodial accounts as a retro game. The aim is engagement and education (junior high to high school level) and a transparent view of assets they legally own. Unlike Me RPG, the look here is retro on purpose (pixel font, block art): the owner asked for it for this audience.
 
 ## The data, and what must never be in it
 
