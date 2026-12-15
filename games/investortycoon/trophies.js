@@ -153,3 +153,48 @@ export function trophiesFor({ utma, trump, accounts, market, today, classes, don
   add('Learning', '💯', 'Hundred-Dollar Mind', 'Earn $100 of quest rewards', rewardsPaid >= 100);
   return out;
 }
+
+const addDays = (day, n) => new Date(Date.parse(day + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+
+/**
+ * The first day each trophy was held, for the Hall of Trophies' first-to-claim race: { name: 'YYYY-MM-DD' }.
+ * `wonOn(day)` gives the names of the trophies held on that day. Replaying every day of years of history would be
+ * slow, so it looks every `step` days and on each `events` day (a trade, deposit, dividend, logged quest), and only
+ * where a new trophy turns up does it go back day by day to find the first one. A trophy held only between two
+ * looks and lost again (a price spike) can be missed; the events catch everything a ledger entry unlocks.
+ */
+export function firstClaims(wonOn, start, today, events = [], step = 7) {
+  if (!start || start > today) return {};
+  const looks = new Set([start, today, ...events.filter((d) => d >= start && d <= today)]);
+  for (let d = start; d < today; d = addDays(d, step)) looks.add(d);
+  const claims = {};
+  let prev = null;
+  for (const day of [...looks].sort()) {
+    const fresh = wonOn(day).filter((n) => !(n in claims));
+    if (fresh.length && prev) {
+      for (let d = addDays(prev, 1); d < day; d = addDays(d, 1)) {
+        const held = new Set(wonOn(d));
+        for (const n of fresh) if (!(n in claims) && held.has(n)) claims[n] = d;
+        if (fresh.every((n) => n in claims)) break;
+      }
+    }
+    for (const n of fresh) claims[n] ??= day;
+    prev = day;
+  }
+  return claims;
+}
+
+/**
+ * Medals from every player's claims ({ player: { name: day } }): { name: { player: 'gold' | 'silver' } }. The earliest
+ * day wins gold (players who claim it on the same day share gold); everyone who claims it later gets silver.
+ */
+export function medalsFor(claims) {
+  const out = {};
+  const names = new Set(Object.values(claims).flatMap((c) => Object.keys(c)));
+  for (const name of names) {
+    const days = Object.entries(claims).filter(([, c]) => name in c).map(([p, c]) => [p, c[name]]);
+    const first = days.reduce((m, [, d]) => (d < m ? d : m), days[0][1]);
+    out[name] = Object.fromEntries(days.map(([p, d]) => [p, d === first ? 'gold' : 'silver']));
+  }
+  return out;
+}

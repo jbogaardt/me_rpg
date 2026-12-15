@@ -103,7 +103,7 @@
       // the maths is in ledger.js. Everything scored (level, XP, trophies, quests) comes from the ledger alone, so it is the
       // same on every device; the device only remembers quizzes passed and not yet sent to the Allfather's book.
       import { valueAccount, contributed, history, taxPicture, levelOf, grow } from './ledger.js';
-      import { trophiesFor } from './trophies.js';
+      import { trophiesFor, firstClaims, medalsFor } from './trophies.js';
       import { QUESTS } from './quests.js';
 
       const $ = (sel, el = document) => el.querySelector(sel);
@@ -173,31 +173,63 @@
       let tab = 'kingdom';
 
       // ---- One player's whole picture
+      /**
+       * One player's trophies as they stood on `day`, and what they were worked out from. Quests count from the day the
+       * ledger (or the book) records them, so the Hall of Trophies can replay any day for the first-to-claim race.
+       */
+      function trophiesOn(p, day) {
+        const utma = valueAccount(p.accounts.utma, market, day);
+        const trump = valueAccount(p.accounts.trump ?? {}, market, day);
+        const accounts = [p.accounts.utma, p.accounts.trump ?? {}];
+        const questCash = accounts.flatMap((a) => a.cash ?? []).filter((c) => c.quest && c.date <= day);
+        const paid = new Set(questCash.map((c) => c.quest));
+        const owed = book.owed[p.id] ?? new Set(); // logged in the quest book, reward not paid in yet
+        const rewards = {}; // quest id -> the dollars the ledger says were paid for it (what the Allfather recorded, not the offer)
+        for (const c of questCash) rewards[c.quest] = (rewards[c.quest] ?? 0) + c.amount;
+        const earned = QUESTS.filter((q) => owed.has(q.id) && paid.has(q.id)).reduce((n, q) => n + q.reward, 0); // logged quests: the Allfather pays these himself, outside the game
+        const rewardsPaid = Object.values(rewards).reduce((n, x) => n + x, 0) + earned; // everything quests have earned
+        const done = paid; // a quest counts once the ledger records it: the same on every device, for every player
+        const trophies = trophiesFor({ utma, trump, accounts, market, today: day, classes: ledger.classes, done, paid, questCount: QUESTS.length, rewardsPaid });
+        return { utma, trump, accounts, paid, owed, done, rewards, rewardsPaid, trophies };
+      }
       function picture(p) {
-        const utma = valueAccount(p.accounts.utma, market, today);
-        const trump = valueAccount(p.accounts.trump ?? {}, market, today);
+        const { utma, trump, paid, owed, done, rewards, rewardsPaid, trophies } = trophiesOn(p, today);
         const put = contributed(p.accounts.utma, today) + contributed(p.accounts.trump ?? {}, today);
         const total = utma.total + trump.total;
         const hist = history(p.accounts.utma, market, today);
         const prev = hist.length > 1 ? hist[hist.length - 2].total : utma.total;
         const tax = taxPicture(utma, ledger.rules, Number(today.slice(0, 4)));
-        const paid = new Set([...(p.accounts.utma.cash ?? []), ...(p.accounts.trump?.cash ?? [])].filter((c) => c.quest).map((c) => c.quest));
-        const owed = book.owed[p.id] ?? new Set(); // logged in the quest book, reward not paid in yet
         const when = doneDates(p.id); // quest id -> the day its quiz was passed on this device
         const local = new Set(Object.keys(when));
-        const done = paid; // a quest counts once the ledger records it: the same on every device, for every player
         const lots = [...utma.holdings, ...trump.holdings];
         const oldest = lots.reduce((m, h) => Math.max(m, h.held), 0);
         const dividends = [...utma.dividends, ...trump.dividends].reduce((s, d) => s + d.amount, 0);
-        const accounts = [p.accounts.utma, p.accounts.trump ?? {}];
-        const rewards = {}; // quest id -> the dollars the ledger says were paid for it (what the Allfather recorded, not the offer)
-        for (const c of accounts.flatMap((a) => a.cash ?? [])) if (c.quest && c.date <= today) rewards[c.quest] = (rewards[c.quest] ?? 0) + c.amount;
-        const earned = QUESTS.filter((q) => owed.has(q.id)).reduce((n, q) => n + q.reward, 0); // logged quests: the Allfather pays these himself, outside the game
-        const rewardsPaid = Object.values(rewards).reduce((n, x) => n + x, 0) + earned; // everything quests have earned
-        const trophies = trophiesFor({ utma, trump, accounts, market, today, classes: ledger.classes, done, paid, questCount: QUESTS.length, rewardsPaid });
         // Experience: learning and patience count for more than account size, so it is not just a wealth score.
         const xp = done.size * 100 + trophies.filter((t) => t.has).length * 50 + oldest * 2 + Math.floor(total / 10);
+        const medals = hall().medals;
+        for (const t of trophies) { t.medal = medals[t.name]?.[p.id]; t.claimed = hall().claims[p.id]?.[t.name]; }
         return { p, utma, trump, put, total, hist, day: utma.total - prev, tax, paid, rewards, rewardsPaid, local, owed, when, done, oldest, dividends, trophies, xp, lv: levelOf(xp) };
+      }
+
+      /**
+       * The Hall of Trophies' race: the first day each player held each trophy, and from that who claimed it first
+       * (gold) and who later (silver). Replayed from the ledger alone, so it is the same on every device; worked out
+       * once per ledger (a fresh read of the book makes a new ledger).
+       */
+      const halls = new WeakMap();
+      function hall() {
+        if (halls.has(ledger)) return halls.get(ledger);
+        const claims = {};
+        for (const p of ledger.players) {
+          const accounts = [p.accounts.utma, p.accounts.trump ?? {}];
+          const events = accounts.flatMap((a) => [...(a.lots ?? []), ...(a.sales ?? []), ...(a.cash ?? [])].map((e) => e.date));
+          for (const l of accounts.flatMap((a) => a.lots ?? [])) for (const [d] of market.tickers?.[l.ticker]?.dividends ?? []) events.push(d);
+          const start = events.reduce((m, d) => (!m || d < m ? d : m), '');
+          claims[p.id] = firstClaims((day) => trophiesOn(p, day).trophies.filter((t) => t.has).map((t) => t.name), start, today, events);
+        }
+        const got = { claims, medals: medalsFor(claims) };
+        halls.set(ledger, got);
+        return got;
       }
 
       // ---- Pixel art
@@ -288,6 +320,7 @@
           <div class="heroes"></div>
           <div class="panel"><h2>HOW DO YOU COMPARE?</h2><div class="scroll" id="versus"></div>
             <p class="small dim" style="margin:10px 0 0">The crown marks the leader of each row. Growth is the fairest race: it measures how well the money did, not how much was put in. Everything here comes from the account ledger, so it is the same for everyone, on every device.</p></div>
+          <div class="panel"><h2>🏆 HALL OF TROPHIES</h2><p class="small dim" style="margin:0 0 10px">🥇 claimed it first · 🥈 claimed it later · faded: won once, not held today. The first to win a trophy keeps the gold for ever, so go and get the open ones before anyone else does.</p><div class="scroll" id="hall"></div></div>
           <footer>Prices as of ${esc(niceDate(today))} market close. Real accounts, real money: every trade is placed by the Allfather in your actual account.<br><a href="../">All games</a></footer>`;
         const wrap = $('.heroes');
         for (const v of views) {
@@ -308,6 +341,7 @@
           ['Level', (v) => v.lv.level, (n) => n],
           ['Experience', (v) => v.xp, (n) => n.toLocaleString('en-US') + ' XP'],
           ['Trophies', (v) => v.trophies.filter((t) => t.has).length, (n) => `${n}/${views[0].trophies.length}`],
+          ['First claims 🥇', (v) => v.trophies.filter((t) => t.medal === 'gold').length, (n) => n],
           ['Quests', (v) => v.done.size, (n) => `${n}/${QUESTS.length}`],
           ['Dividends earned', (v) => v.dividends, (n) => money(n)],
           ['Longest held', (v) => v.oldest, (n) => n + ' days'],
@@ -315,6 +349,27 @@
         $('#versus').innerHTML = `<table><tr><th></th>${views.map((v) => `<th class="num" style="color:${esc(v.p.color)}">${esc(v.p.name)}</th>`).join('')}</tr>
           ${rows.map(([label, get, show]) => { const vals = views.map(get), top = Math.max(...vals), tie = vals.every((x) => x === top);
             return `<tr><td>${label}</td>${vals.map((x) => `<td class="num">${!tie && x === top ? '<span title="Leader" aria-label="Leader">👑</span> ' : ''}${show(x)}</td>`).join('')}</tr>`; }).join('')}</table>`;
+        $('#hall').innerHTML = hallTable(views);
+      }
+
+      /** The Hall of Trophies: every trophy anyone has claimed, by group, a column per hero; then the open ones nobody has. */
+      function hallTable(views) {
+        const all = views[0].trophies;
+        const cell = (v, name) => {
+          const t = v.trophies.find((x) => x.name === name);
+          if (!t?.medal) return '<td class="num dim">·</td>';
+          const what = `${t.medal === 'gold' ? 'First to claim' : 'Claimed'} on ${niceDate(t.claimed)}${t.has ? '' : ', not held today'}`;
+          return `<td class="num"${t.has ? '' : ' style="opacity:.4"'} title="${esc(what)}"><span aria-label="${esc(what)}">${t.medal === 'gold' ? '🥇' : '🥈'}</span> <span class="small dim">${esc(niceDate(t.claimed).replace(/, \d{4}$/, ''))}</span></td>`;
+        };
+        const claimed = all.filter((t) => views.some((v) => v.trophies.find((x) => x.name === t.name)?.medal));
+        const open = all.filter((t) => !claimed.includes(t));
+        const groups = [...new Set(claimed.map((t) => t.group))];
+        const head = `<tr><th></th>${views.map((v) => `<th class="num" style="color:${esc(v.p.color)}">${esc(v.p.name)}</th>`).join('')}</tr>`;
+        const body = groups.map((g) => `<tr><td colspan="${views.length + 1}" class="gold small" style="padding-top:10px">${esc(g.toUpperCase())}</td></tr>`
+          + claimed.filter((t) => t.group === g).map((t) => `<tr><td title="${esc(t.how)}">${t.icon} ${esc(t.name)}</td>${views.map((v) => cell(v, t.name)).join('')}</tr>`).join('')).join('');
+        return `${claimed.length ? `<table>${head}${body}</table>` : '<p class="dim">No trophy has been claimed yet. The first one is up for grabs!</p>'}
+          ${open.length ? `<details style="margin-top:12px"><summary class="small">🔓 ${open.length} open trophies nobody has claimed yet: be the first</summary>
+            <div class="cards tight" style="margin-top:8px">${open.map((t) => `<div class="card"><h3>${t.icon} ${esc(t.name)}</h3><p class="small">${esc(t.how)}</p></div>`).join('')}</div></details>` : ''}`;
       }
 
       /**
@@ -856,9 +911,9 @@
       function trophies(el, v) {
         const got = v.trophies.filter((t) => t.has).length;
         const groups = [...new Set(v.trophies.map((t) => t.group))];
-        el.innerHTML = `<div class="panel"><h2>🏆 TROPHIES · ${got}/${v.trophies.length}</h2><p class="small dim">Each trophy is worth 50 XP. A quest the Allfather has recorded is worth 100 XP, and every day you hold your shares adds 2 XP. Most trophies are earned by real moves in your account, so a trade ticket is how you go and get one.</p></div>
+        el.innerHTML = `<div class="panel"><h2>🏆 TROPHIES · ${got}/${v.trophies.length}</h2><p class="small dim">Each trophy is worth 50 XP. A quest the Allfather has recorded is worth 100 XP, and every day you hold your shares adds 2 XP. Most trophies are earned by real moves in your account, so a trade ticket is how you go and get one. Win one before anyone else and you keep its 🥇 in the Hall of Trophies on the title screen.</p></div>
           ${groups.map((g) => { const list = v.trophies.filter((t) => t.group === g); return `<div class="panel"><h2>${esc(g.toUpperCase())} · ${list.filter((t) => t.has).length}/${list.length}</h2>
-            <div class="cards tight">${list.map((t) => `<div class="card ${t.has ? 'done' : 'locked'}"><h3>${t.has ? t.icon : '❔'} ${esc(t.name)}</h3><p class="small">${esc(t.how)}</p></div>`).join('')}</div></div>`; }).join('')}`;
+            <div class="cards tight">${list.map((t) => `<div class="card ${t.has ? 'done' : 'locked'}"><h3>${t.has ? t.icon : '❔'} ${esc(t.name)}</h3><p class="small">${esc(t.how)}</p>${t.medal ? `<p class="small ${t.medal === 'gold' ? 'gold' : 'dim'}">${t.medal === 'gold' ? '🥇 First to claim' : '🥈 Claimed'}, ${esc(niceDate(t.claimed))}${t.has ? '' : ' (not held today)'}</p>` : ''}</div>`).join('')}</div></div>`; }).join('')}`;
       }
 
       // ---- Boot

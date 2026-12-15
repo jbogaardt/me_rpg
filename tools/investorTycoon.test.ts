@@ -59,6 +59,14 @@ import * as rawQuests from '../games/investortycoon/quests.js';
 const T = rawTrophies as {
   trophiesFor(input: Record<string, unknown>): Trophy[];
   classOf(ticker: string, market: unknown, overrides?: Record<string, string>): string;
+  firstClaims(
+    wonOn: (day: string) => string[],
+    start: string,
+    today: string,
+    events?: string[],
+    step?: number,
+  ): Record<string, string>;
+  medalsFor(claims: Record<string, Record<string, string>>): Record<string, Record<string, 'gold' | 'silver'>>;
 };
 const { QUESTS } = rawQuests as { QUESTS: Quest[] };
 
@@ -506,5 +514,45 @@ describe('investor tycoon quest book', () => {
     if (data.sheet !== undefined)
       expect(data.sheet).toMatch(/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/);
     expect(text.toLowerCase()).not.toContain('"pin');
+  });
+});
+
+describe('Hall of Trophies', () => {
+  // A made-up history: A from Jan 3, B held only between the given days, C from Jan 20.
+  const history = (from: string, to: string) => (day: string) => [
+    ...(day >= '2026-01-03' ? ['A'] : []),
+    ...(day >= from && day <= to ? ['B'] : []),
+    ...(day >= '2026-01-20' ? ['C'] : []),
+  ];
+
+  it('finds the first day each trophy was held, between weekly looks, and keeps it once lost', () => {
+    expect(T.firstClaims(history('2026-01-13', '2026-01-15'), '2026-01-01', '2026-02-01')).toEqual({
+      A: '2026-01-03',
+      B: '2026-01-13',
+      C: '2026-01-20',
+    });
+  });
+
+  it('looks on event days, so a trophy held only between two weekly looks is not missed', () => {
+    const short = history('2026-01-10', '2026-01-12');
+    expect(T.firstClaims(short, '2026-01-01', '2026-02-01')).toEqual({ A: '2026-01-03', C: '2026-01-20' });
+    expect(T.firstClaims(short, '2026-01-01', '2026-02-01', ['2026-01-11'])).toEqual({
+      A: '2026-01-03',
+      B: '2026-01-10',
+      C: '2026-01-20',
+    });
+    expect(T.firstClaims(short, '', '2026-02-01')).toEqual({});
+  });
+
+  it('gives gold to the first day (shared on a tie) and silver to everyone later', () => {
+    const medals = T.medalsFor({
+      robert: { A: '2026-01-05', B: '2026-02-01' },
+      charles: { A: '2026-01-05' },
+      elisabeth: { A: '2026-01-09', B: '2026-01-20' },
+    });
+    expect(medals).toEqual({
+      A: { robert: 'gold', charles: 'gold', elisabeth: 'silver' },
+      B: { robert: 'silver', elisabeth: 'gold' },
+    });
   });
 });
