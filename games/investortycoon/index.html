@@ -321,7 +321,7 @@
           <div class="panel"><h2>HOW DO YOU COMPARE?</h2><div class="scroll" id="versus"></div>
             <p class="small dim" style="margin:10px 0 0">The crown marks the leader of each row. Growth is the fairest race: it measures how well the money did, not how much was put in. Everything here comes from the account ledger, so it is the same for everyone, on every device.</p></div>
           <div class="panel"><h2>🏆 HALL OF TROPHIES</h2><p class="small dim" style="margin:0 0 10px">🥇 claimed it first · 🥈 claimed it later · faded: won once, not held today. The first to win a trophy keeps the gold for ever, so go and get the open ones before anyone else does.</p><div class="scroll" id="hall"></div></div>
-          <footer>Prices as of ${esc(niceDate(today))} market close. Real accounts, real money: every trade is placed by the Allfather in your actual account.<br><a href="../">All games</a></footer>`;
+          <footer>Prices as of ${esc(niceDate(market.asOf))} market close. Real accounts, real money: every trade is placed by the Allfather in your actual account.<br><a href="../">All games</a></footer>`;
         const wrap = $('.heroes');
         for (const v of views) {
           const b = document.createElement('button');
@@ -434,7 +434,7 @@
           <div class="bar blue" role="progressbar" aria-label="Experience" aria-valuemin="0" aria-valuemax="${v.lv.need}" aria-valuenow="${v.lv.into}"><i style="width:${(100 * v.lv.into) / v.lv.need}%"></i></div></div>
           <button class="btn ghost" id="back">◀ Heroes</button></div>
           <div class="tabs" role="tablist">${TABS.map(([id, label]) => `<button class="btn ghost" role="tab" aria-selected="${tab === id}" data-tab="${id}">${label}</button>`).join('')}</div></div><div id="view"></div>
-          <footer>Prices as of ${esc(niceDate(today))} close (${esc(market.source)}). Tax numbers are simple estimates for learning, not tax advice.</footer>`;
+          <footer>Prices as of ${esc(niceDate(market.asOf))} close (${esc(market.source)}). Tax numbers are simple estimates for learning, not tax advice.</footer>`;
         $('#face').append(heroCanvas(me, 5));
         $('#back').onclick = showTitle;
         app.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { tab = b.dataset.tab; blip([440]); render(); }));
@@ -920,7 +920,10 @@
       try {
         const get = (f) => fetch(f, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); });
         [ledger, market] = await Promise.all([get('accounts.json'), get('market.json')]);
-        today = market.asOf; // the game's "today" is the last market close it has prices for
+        // The game's "today" is the last market close it has prices for, or the newest ledger entry if that is later (a
+        // trade pushed before its day's close is fetched): that entry is then valued at the last close, not hidden.
+        const entries = ledger.players.flatMap((p) => Object.values(p.accounts).flatMap((a) => [...(a.lots ?? []), ...(a.sales ?? []), ...(a.cash ?? [])]));
+        today = entries.map((e) => e.date).filter((d) => d > market.asOf && d <= localDay()).sort().at(-1) ?? market.asOf;
         book.pristine = structuredClone(ledger);
         if (SHEET_URL.test(ledger.sheet ?? '')) book.url = ledger.sheet;
         void readBook(); // the page shows the pushed ledger at once, and again when the book answers

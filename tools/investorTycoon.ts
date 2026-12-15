@@ -86,11 +86,27 @@ async function fetchSeries(ticker: string, since: string): Promise<Series> {
 const old: Market = fs.existsSync(file)
   ? (JSON.parse(fs.readFileSync(file, 'utf8')) as Market)
   : { asOf: '', source: '', tickers: {} };
+/**
+ * The fetch merged into what the file already had: the fetch wins on a day both have, and a day only the file has
+ * is kept. Yahoo sometimes answers with a stale series (once it ended three trading days early), and replacing the
+ * file with it moved the game's "today" back before the newest lots, so the page showed no holdings at all.
+ */
+function mergeSeries(had: Series | undefined, got: Series): Series {
+  if (!had) return got;
+  const merge = <T>(a: [string, T][], b: [string, T][]) =>
+    [...new Map([...a, ...b]).entries()].sort((x, y) => x[0].localeCompare(y[0]));
+  return {
+    ...got,
+    closes: merge(had.closes, got.closes),
+    dividends: merge(had.dividends, got.dividends),
+    splits: merge(had.splits, got.splits),
+  };
+}
 const tickers: Record<string, Series> = {};
 let fetched = 0;
 for (const [ticker, since] of first) {
   try {
-    tickers[ticker] = await fetchSeries(ticker, since);
+    tickers[ticker] = mergeSeries(old.tickers[ticker], await fetchSeries(ticker, since));
     fetched++;
     console.log(
       `tycoon: ${ticker} ${tickers[ticker].closes.length} closes, ${tickers[ticker].dividends.length} dividends`,
@@ -108,6 +124,10 @@ const asOf = Object.values(tickers)
   .map((t) => t.closes.at(-1)?.[0] ?? '')
   .sort()
   .at(-1);
-const market: Market = { asOf: asOf ?? old.asOf, source: 'Yahoo Finance daily closes', tickers };
+const market: Market = {
+  asOf: [asOf ?? '', old.asOf].sort().at(-1) ?? '',
+  source: 'Yahoo Finance daily closes',
+  tickers,
+};
 fs.writeFileSync(file, JSON.stringify(market) + '\n');
 console.log(`tycoon: market.json as of ${market.asOf}`);
