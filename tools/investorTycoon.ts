@@ -4,6 +4,11 @@
 // trading day old. A ticker that cannot be fetched keeps what the file already had (the game carries an unpriced
 // holding at cost), and the run only fails when nothing at all could be fetched.
 //
+// Yahoo sometimes sends a stale series (a day or three short) to one caller while sending another the full one, so
+// nothing fetched replaces a day already known: each ticker asks both of Yahoo's hosts and keeps the newest, and the
+// result is merged into the committed file and, when TYCOON_PUBLISHED names it (the deploy does), into the file the
+// site already serves. The deploy never commits, so without that a day published once could be lost by the next run.
+//
 // Source: Yahoo Finance's public chart feed (no key). Closes are split-adjusted but not dividend-adjusted, and
 // dividends are per split-adjusted share, which is what ledger.js expects.
 
@@ -46,16 +51,22 @@ for (const t of ledger.watch ?? []) want(t, monthAgo);
 
 const day = (unix: number, offset: number) => new Date((unix + offset) * 1000).toISOString().slice(0, 10);
 
-async function fetchSeries(ticker: string, since: string): Promise<Series> {
+async function fetchSeries(ticker: string, since: string, host: string): Promise<Series> {
   const from = Math.floor(Date.parse(since) / 1000) - 7 * 86400; // a week early, so the first lot's day has a close
   const to = Math.floor(Date.now() / 1000) + 86400;
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?period1=${from}&period2=${to}&interval=1d&events=div%2Csplits`;
+  const url = `https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?period1=${from}&period2=${to}&interval=1d&events=div%2Csplits`;
   const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
   if (!res.ok) throw new Error(`${ticker}: HTTP ${res.status}`);
   const body = (await res.json()) as {
     chart: {
       result?: {
-        meta: { gmtoffset: number; longName?: string; shortName?: string; instrumentType?: string };
+        meta: {
+          gmtoffset: number;
+          longName?: string;
+          shortName?: string;
+          instrumentType?: string;
+          currentTradingPeriod?: { regular?: { start: number; end: number } };
+        };
         timestamp?: number[];
         events?: {
           dividends?: Record<string, { amount: number; date: number }>;
@@ -68,10 +79,13 @@ async function fetchSeries(ticker: string, since: string): Promise<Series> {
   const r = body.chart.result?.[0];
   if (!r?.timestamp) throw new Error(`${ticker}: no prices in the reply`);
   const off = r.meta.gmtoffset;
+  // While a session is open its bar holds the latest trade, not a close: leave it out until the closing bell.
+  const reg = r.meta.currentTradingPeriod?.regular;
+  const open = reg && Date.now() / 1000 < reg.end ? day(reg.start, off) : '';
   const closes: [string, number][] = [];
   r.timestamp.forEach((t, i) => {
     const c = r.indicators.quote[0].close[i];
-    if (c != null) closes.push([day(t, off), Math.round(c * 100) / 100]);
+    if (c != null && day(t, off) !== open) closes.push([day(t, off), Math.round(c * 100) / 100]);
   });
   const byDate = <T>(rows: [string, T][]) => rows.sort((a, b) => a[0].localeCompare(b[0]));
   return {
@@ -102,18 +116,46 @@ function mergeSeries(had: Series | undefined, got: Series): Series {
     splits: merge(had.splits, got.splits),
   };
 }
+/** Both of Yahoo's hosts, merged so the one with the newer last close wins: one answering is enough. */
+async function fetchBest(ticker: string, since: string): Promise<Series> {
+  const got = await Promise.allSettled(['query1', 'query2'].map((host) => fetchSeries(ticker, since, host)));
+  const ok = got.flatMap((g) => (g.status === 'fulfilled' ? [g.value] : []));
+  if (!ok.length) throw (got[0] as PromiseRejectedResult).reason;
+  const last = (x: Series) => x.closes.at(-1)?.[0] ?? '';
+  ok.sort((a, b) => last(a).localeCompare(last(b)));
+  return ok.reduce((a, b) => mergeSeries(a, b));
+}
+
+// The file the site serves now, when the deploy names it: its days are kept like the committed file's.
+let published: Market | undefined;
+if (process.env.TYCOON_PUBLISHED) {
+  try {
+    const res = await fetch(process.env.TYCOON_PUBLISHED, { cache: 'no-store' });
+    if (res.ok) published = (await res.json()) as Market;
+    console.log(`tycoon: the published file is as of ${published?.asOf ?? '(unreadable)'}`);
+  } catch (e) {
+    console.warn(`tycoon: could not read the published file (${e instanceof Error ? e.message : String(e)})`);
+  }
+}
+const known = (ticker: string) => {
+  const had = old.tickers[ticker];
+  const pub = published?.tickers?.[ticker];
+  return pub?.closes ? mergeSeries(had, pub) : had;
+};
+
 const tickers: Record<string, Series> = {};
 let fetched = 0;
 for (const [ticker, since] of first) {
   try {
-    tickers[ticker] = mergeSeries(old.tickers[ticker], await fetchSeries(ticker, since));
+    tickers[ticker] = mergeSeries(known(ticker), await fetchBest(ticker, since));
     fetched++;
     console.log(
       `tycoon: ${ticker} ${tickers[ticker].closes.length} closes, ${tickers[ticker].dividends.length} dividends`,
     );
   } catch (e) {
     console.warn(`tycoon: kept the old data for ${ticker} (${e instanceof Error ? e.message : String(e)})`);
-    if (old.tickers[ticker]) tickers[ticker] = old.tickers[ticker];
+    const had = known(ticker);
+    if (had) tickers[ticker] = had;
   }
 }
 if (fetched === 0 && first.size > 0) {
@@ -125,7 +167,7 @@ const asOf = Object.values(tickers)
   .sort()
   .at(-1);
 const market: Market = {
-  asOf: [asOf ?? '', old.asOf].sort().at(-1) ?? '',
+  asOf: [asOf ?? '', old.asOf, published?.asOf ?? ''].sort().at(-1) ?? '',
   source: 'Yahoo Finance daily closes',
   tickers,
 };

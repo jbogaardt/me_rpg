@@ -12,7 +12,7 @@ The repo and site are public. `accounts.json` holds only what the owner chose to
 
 ## Everything else is calculated
 
-`market.json` (daily closes, dividends, splits per ticker) is written by `tools/investorTycoon.ts` (`npm run tycoon:market`) from Yahoo's public chart feed; the deploy workflow runs it on push and on a weekday schedule after the close, and merges into the committed file, so a failed or stale fetch never loses a day. After adding a ticker or a lot, run it and commit the result.
+`market.json` (daily closes, dividends, splits per ticker) is written by `tools/investorTycoon.ts` (`npm run tycoon:market`) from Yahoo's public chart feed; the deploy workflow runs it on push and on a weekday schedule after the close, and merges into the committed and the published file, so a stale fetch never loses a day. After adding a ticker or a lot, run it and commit the result.
 
 `ledger.js` is the pure maths (tested in `tools/investorTycoon.test.ts`): market value at the last close on or before the day, split-adjusted share counts, dividends swept to cash on the ex-date for shares held then, first-in-first-out sales with long-term after 365 days, money put in, the daily history, the tax estimate and levels. A ticker with no public price (a grant not yet trading) is carried at cost and labelled. "Today" is `market.asOf` or a later ledger entry's day, never the device's clock.
 
