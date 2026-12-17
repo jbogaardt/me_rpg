@@ -18,7 +18,7 @@ interface Account {
   cash?: { date: string; amount: number; note?: string; quest?: string }[];
 }
 interface View {
-  holdings: { shares: number; value: number; priced: boolean }[];
+  holdings: { shares: number; value: number; priced: boolean; gain: number; dividends: number; total: number }[];
   dividends: { ticker: string; date: string; amount: number }[];
   realized: unknown[];
   cash: number;
@@ -112,6 +112,19 @@ describe('investor tycoon ledger', () => {
     const v = L.valueAccount(account, market, '2026-06-01');
     expect(v.holdings[0].shares).toBe(4);
     expect(v.total).toBe(4 * 120 + 11);
+  });
+
+  it('gives each holding its dividends and total return (price gain plus dividends)', () => {
+    expect(L.valueAccount(account, market, '2026-02-15').holdings[0]).toMatchObject({
+      gain: 20,
+      dividends: 0,
+      total: 20,
+    });
+    expect(L.valueAccount(account, market, '2026-06-01').holdings[0]).toMatchObject({
+      gain: 280,
+      dividends: 6,
+      total: 286,
+    });
   });
 
   it('sells first in first out, adds the proceeds to cash and marks long-term after a year', () => {

@@ -9,6 +9,9 @@
 // result is merged into the committed file and, when TYCOON_PUBLISHED names it (the deploy does), into the file the
 // site already serves. The deploy never commits, so without that a day published once could be lost by the next run.
 //
+// A run during market hours keeps the session's latest trade as that day's close, marked `live`, so the site moves
+// during the day; the next run after the bell replaces it with the real close (a fetched day always wins).
+//
 // Source: Yahoo Finance's public chart feed (no key). Closes are split-adjusted but not dividend-adjusted, and
 // dividends are per split-adjusted share, which is what ledger.js expects.
 
@@ -21,9 +24,11 @@ interface Series {
   closes: [string, number][];
   dividends: [string, number][];
   splits: [string, number][];
+  live?: string; // a day whose "close" is the latest trade of a session still open: a stand-in until the bell
 }
 interface Market {
   asOf: string;
+  liveAt?: string; // when the stand-in prices were taken (ISO time), if any ticker has one
   source: string;
   tickers: Record<string, Series>;
 }
@@ -51,6 +56,7 @@ for (const t of ledger.watch ?? []) want(t, monthAgo);
 
 const day = (unix: number, offset: number) => new Date((unix + offset) * 1000).toISOString().slice(0, 10);
 
+let liveAt = 0; // the newest live trade time this run saw (unix seconds)
 async function fetchSeries(ticker: string, since: string, host: string): Promise<Series> {
   const from = Math.floor(Date.parse(since) / 1000) - 7 * 86400; // a week early, so the first lot's day has a close
   const to = Math.floor(Date.now() / 1000) + 86400;
@@ -66,6 +72,7 @@ async function fetchSeries(ticker: string, since: string, host: string): Promise
           shortName?: string;
           instrumentType?: string;
           currentTradingPeriod?: { regular?: { start: number; end: number } };
+          regularMarketTime?: number;
         };
         timestamp?: number[];
         events?: {
@@ -79,13 +86,14 @@ async function fetchSeries(ticker: string, since: string, host: string): Promise
   const r = body.chart.result?.[0];
   if (!r?.timestamp) throw new Error(`${ticker}: no prices in the reply`);
   const off = r.meta.gmtoffset;
-  // While a session is open its bar holds the latest trade, not a close: leave it out until the closing bell.
+  // While a session is open its bar holds the latest trade, not a close: kept as a stand-in, marked live.
   const reg = r.meta.currentTradingPeriod?.regular;
   const open = reg && Date.now() / 1000 < reg.end ? day(reg.start, off) : '';
+  if (open && r.meta.regularMarketTime) liveAt = Math.max(liveAt, r.meta.regularMarketTime);
   const closes: [string, number][] = [];
   r.timestamp.forEach((t, i) => {
     const c = r.indicators.quote[0].close[i];
-    if (c != null && day(t, off) !== open) closes.push([day(t, off), Math.round(c * 100) / 100]);
+    if (c != null) closes.push([day(t, off), Math.round(c * 100) / 100]);
   });
   const byDate = <T>(rows: [string, T][]) => rows.sort((a, b) => a[0].localeCompare(b[0]));
   return {
@@ -94,6 +102,7 @@ async function fetchSeries(ticker: string, since: string, host: string): Promise
     closes,
     dividends: byDate(Object.values(r.events?.dividends ?? {}).map((d) => [day(d.date, off), d.amount])),
     splits: byDate(Object.values(r.events?.splits ?? {}).map((s) => [day(s.date, off), s.numerator / s.denominator])),
+    ...(open && closes.some(([d]) => d === open) ? { live: open } : {}),
   };
 }
 
@@ -109,8 +118,11 @@ function mergeSeries(had: Series | undefined, got: Series): Series {
   if (!had) return got;
   const merge = <T>(a: [string, T][], b: [string, T][]) =>
     [...new Map([...a, ...b]).entries()].sort((x, y) => x[0].localeCompare(y[0]));
+  // A live day stays marked until a fetch brings that day again: then the fetch's own mark (or none, once closed) wins.
+  const live = got.live ?? (had.live && !got.closes.some(([d]) => d === had.live) ? had.live : undefined);
   return {
     ...got,
+    live,
     closes: merge(had.closes, got.closes),
     dividends: merge(had.dividends, got.dividends),
     splits: merge(had.splits, got.splits),
@@ -169,6 +181,9 @@ const asOf = Object.values(tickers)
 const market: Market = {
   asOf: [asOf ?? '', old.asOf, published?.asOf ?? ''].sort().at(-1) ?? '',
   source: 'Yahoo Finance daily closes',
+  ...(Object.values(tickers).some((t) => t.live)
+    ? { liveAt: liveAt ? new Date(liveAt * 1000).toISOString() : (published?.liveAt ?? old.liveAt) }
+    : {}),
   tickers,
 };
 fs.writeFileSync(file, JSON.stringify(market) + '\n');

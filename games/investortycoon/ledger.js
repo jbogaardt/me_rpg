@@ -70,10 +70,14 @@ export function valueAccount(account, market, date) {
     const series = market.tickers?.[lot.ticker];
     if (lot.fromCash) cash -= lot.cost;
     // Dividends: what this lot held on each ex-date (after any sale before it).
+    let paid = 0;
     for (const [d, perShare] of series?.dividends ?? []) {
       if (d <= lot.date || d > date) continue;
       const held = sharesLeft(account, market, d).left[i];
-      if (held > 0) dividends.push({ ticker: lot.ticker, date: d, amount: round2(held * splitFactor(series, lot.date) * perShare) });
+      if (held <= 0) continue;
+      const amount = round2(held * splitFactor(series, lot.date) * perShare);
+      dividends.push({ ticker: lot.ticker, date: d, amount });
+      paid += amount;
     }
     if (left[i] <= 0) return;
     const price = closeOn(series, date);
@@ -81,7 +85,9 @@ export function valueAccount(account, market, date) {
     const shares = left[i] * splitFactor(series, lot.date);
     const value = price == null ? basis : shares * price; // no public price yet: carried at cost
     const held = daysBetween(lot.date, date);
-    holdings.push({ ticker: lot.ticker, name: series?.name ?? lot.ticker, date: lot.date, shares, basis, price, value, gain: value - basis, held, longTerm: held > 365, priced: price != null });
+    // dividends: what this lot has paid so far; total: its gain counting them (total return), not only the price move.
+    const gain = value - basis;
+    holdings.push({ ticker: lot.ticker, name: series?.name ?? lot.ticker, date: lot.date, shares, basis, price, value, gain, dividends: round2(paid), total: round2(gain + paid), held, longTerm: held > 365, priced: price != null });
   });
   for (const d of dividends) cash += d.amount;
 

@@ -124,6 +124,18 @@
       }
       const localDay = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 
+      /**
+       * Prices taken while the market was open (tools/investorTycoon.ts keeps the session's latest trade as the day's
+       * close, marked `live`, until a run after the bell brings the real close). Said plainly wherever prices show.
+       */
+      const isLive = (ticker) => market.tickers?.[ticker]?.live === market.asOf;
+      function priceNote() {
+        const live = Object.values(market.tickers ?? {}).some((t) => t.live === market.asOf);
+        if (!live) return `Prices as of ${esc(niceDate(market.asOf))} market close.`;
+        const at = market.liveAt ? new Date(market.liveAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }) + ' New York time' : 'during the day';
+        return `Live prices from ${esc(niceDate(market.asOf))}, taken at ${esc(at)} while the market was open: they stand in for today's close until the real one arrives after 4 pm.`;
+      }
+
       const MILESTONES = [1000, 1250, 1500, 2000, 2500, 3500, 5000, 7500, 10000, 15000, 25000, 50000, 100000];
 
       let ledger, market, today;
@@ -321,7 +333,7 @@
           <div class="panel"><h2>HOW DO YOU COMPARE?</h2><div class="scroll" id="versus"></div>
             <p class="small dim" style="margin:10px 0 0">The crown marks the leader of each row. Growth is the fairest race: it measures how well the money did, not how much was put in. Everything here comes from the account ledger, so it is the same for everyone, on every device.</p></div>
           <div class="panel"><h2>🏆 HALL OF TROPHIES</h2><p class="small dim" style="margin:0 0 10px">🥇 claimed it first · 🥈 claimed it later · faded: won once, not held today. The first to win a trophy keeps the gold for ever, so go and get the open ones before anyone else does.</p><div class="scroll" id="hall"></div></div>
-          <footer>Prices as of ${esc(niceDate(market.asOf))} market close. Real accounts, real money: every trade is placed by the Allfather in your actual account.<br><a href="../">All games</a></footer>`;
+          <footer>${priceNote()} Real accounts, real money: every trade is placed by the Allfather in your actual account.<br><a href="../">All games</a></footer>`;
         const wrap = $('.heroes');
         for (const v of views) {
           const b = document.createElement('button');
@@ -434,7 +446,7 @@
           <div class="bar blue" role="progressbar" aria-label="Experience" aria-valuemin="0" aria-valuemax="${v.lv.need}" aria-valuenow="${v.lv.into}"><i style="width:${(100 * v.lv.into) / v.lv.need}%"></i></div></div>
           <button class="btn ghost" id="back">◀ Heroes</button></div>
           <div class="tabs" role="tablist">${TABS.map(([id, label]) => `<button class="btn ghost" role="tab" aria-selected="${tab === id}" data-tab="${id}">${label}</button>`).join('')}</div></div><div id="view"></div>
-          <footer>Prices as of ${esc(niceDate(market.asOf))} close (${esc(market.source)}). Tax numbers are simple estimates for learning, not tax advice.</footer>`;
+          <footer>${priceNote()} (${esc(market.source)}) Tax numbers are simple estimates for learning, not tax advice.</footer>`;
         $('#face').append(heroCanvas(me, 5));
         $('#back').onclick = showTitle;
         app.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { tab = b.dataset.tab; blip([440]); render(); }));
@@ -506,11 +518,16 @@
 
       function lotsTable(view) {
         if (!view.holdings.length) return '';
-        return `<div class="scroll"><table><tr><th>Share</th><th class="num">Shares</th><th class="num">You paid</th><th class="num">Worth now</th><th class="num">Gain / loss</th><th>Held</th></tr>
+        return `<div class="scroll"><table><tr><th>Share</th><th class="num">Shares</th><th class="num">You paid</th><th class="num">Worth now</th><th class="num">Price gain</th><th class="num">Dividends</th><th class="num">Total return</th><th>Held</th></tr>
           ${view.holdings.map((h) => `<tr><td><b>${esc(h.ticker)}</b><br><span class="small dim">${esc(h.name)}<br>bought ${niceDate(h.date)}</span></td><td class="num">${+h.shares.toFixed(4)}</td><td class="num">${money(h.basis)}</td>
-            <td class="num">${money(h.value)}${h.priced ? `<br><span class="small dim">${money(h.price)} each</span>` : '<br><span class="small dim">no public price yet: shown at cost</span>'}</td>
+            <td class="num">${money(h.value)}${h.priced ? `<br><span class="small dim">${money(h.price)} each${isLive(h.ticker) ? ' · live' : ''}</span>` : '<br><span class="small dim">no public price yet: shown at cost</span>'}</td>
             <td class="num ${cls(h.gain)}">${signed(h.gain)}<br><span class="small">${pct(h.basis ? h.gain / h.basis : 0)}</span></td>
-            <td>${h.held} days<br><span class="tag ${h.longTerm ? 'ok' : 'wait'}">${h.longTerm ? 'LONG-TERM' : 'LONG-TERM IN ' + (366 - h.held) + ' DAYS'}</span></td></tr>`).join('')}</table></div>`;
+            <td class="num ${h.dividends ? 'up' : 'dim'}">${h.dividends ? signed(h.dividends) : '$0.00'}</td>
+            <td class="num ${cls(h.total)}"><b>${signed(h.total)}</b><br><span class="small">${pct(h.basis ? h.total / h.basis : 0)}</span></td>
+            <td>${h.held} days<br><span class="tag ${h.longTerm ? 'ok' : 'wait'}">${h.longTerm ? 'LONG-TERM' : 'LONG-TERM IN ' + (366 - h.held) + ' DAYS'}</span></td></tr>`).join('')}
+          ${(() => { const sum = (k) => view.holdings.reduce((n, h) => n + h[k], 0), basis = sum('basis'), gain = sum('gain'), divs = sum('dividends'), total = sum('total');
+            return `<tr><td><b>All shares</b></td><td></td><td class="num">${money(basis)}</td><td class="num">${money(sum('value'))}</td><td class="num ${cls(gain)}">${signed(gain)}</td><td class="num ${divs ? 'up' : 'dim'}">${signed(divs)}</td><td class="num ${cls(total)}"><b>${signed(total)}</b><br><span class="small">${pct(basis ? total / basis : 0)}</span></td><td></td></tr>`; })()}</table></div>
+          <p class="small dim" style="margin-top:6px"><b>Total return</b> = price gain + the dividends each share has paid you. The price gain is what the Tax Dragon taxes when you sell; dividends were already counted as income the year they arrived, and they wait in your cash until you invest them.</p>`;
       }
       /** Why each holding is in the account (`why` in accounts.json): what kind of thing it is and what it teaches. */
       function whyTable(view) {
