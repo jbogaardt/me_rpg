@@ -263,6 +263,27 @@ describe('investor tycoon trophies', () => {
     );
   });
 
+  it('does not count a grant into the Trump Account as a purchase', () => {
+    const day = '2026-01-02';
+    const utma: Account = { lots: [{ ticker: 'VOO', qty: 1, cost: 100, date: day }] };
+    const trump: Account = { lots: [{ ticker: 'BND', qty: 2, cost: 140, date: '2026-03-01' }] };
+    const all = T.trophiesFor({
+      utma: L.valueAccount(utma, prices, '2026-06-01'),
+      trump: L.valueAccount(trump, prices, '2026-06-01'),
+      accounts: [utma, trump],
+      market: prices,
+      today: '2026-06-01',
+      done: new Set(),
+      paid: new Set(),
+      questCount: QUESTS.length,
+      rewardsPaid: 0,
+    });
+    const names = all.filter((x) => x.has).map((x) => x.name);
+    expect(names).toContain('Vault Opened');
+    expect(names).not.toContain('Deal Maker');
+    expect(names).not.toContain('New Territory');
+  });
+
   it('gives nothing for the opening portfolio alone: the trophies start above it', () => {
     const day = '2026-01-02';
     const qty: Record<string, number> = { NVDA: 2, XOM: 2, SCHD: 2, VBIL: 1, VTI: 1 }; // as the real accounts opened

@@ -59,7 +59,7 @@ export function trophiesFor({ utma, trump, accounts, market, today, classes, don
   const invested = lots.reduce((s, h) => s + h.value, 0);
   const opened = bought.reduce((m, l) => (l.date < m ? l.date : m), today); // the account's first day
   const starters = new Set(bought.filter((l) => l.date === opened).map((l) => l.ticker));
-  const later = bought.filter((l) => l.date > opened);
+  const later = (accounts[0]?.lots ?? []).filter((l) => l.date > opened && l.date <= today); // purchases: the UTMA's, since grants into the Trump Account are not bought
   const best = lots.reduce((m, h) => Math.max(m, h.basis ? h.gain / h.basis : 0), 0);
   const worst = lots.reduce((m, h) => Math.min(m, h.basis ? h.gain / h.basis : 0), 0);
   const buyMonths = new Set([...bought.filter((l) => !l.fromCash).map((l) => l.date.slice(0, 7)), ...dep.months]);

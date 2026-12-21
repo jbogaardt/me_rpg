@@ -547,7 +547,7 @@
           ${v.utma.realized.length ? `<h3 style="margin-top:14px">SHARES SOLD</h3><table>${v.utma.realized.map((r) => `<tr><td>${niceDate(r.date)}</td><td>${+r.qty.toFixed(4)} ${esc(r.ticker)} (${r.longTerm ? 'long-term' : 'short-term'})</td><td class="num ${cls(r.proceeds - r.basis)}">${signed(r.proceeds - r.basis)}</td></tr>`).join('')}</table>` : ''}</div>
           <div class="panel"><h2>🔒 TRUMP ACCOUNT CHEST · ${money(v.trump.total)}</h2>
           <p class="small dim">A second account in your name that stays locked until the year you turn 18. It grows without tax along the way; tax is paid later, when money comes out.</p>
-          ${lotsTable(v.trump) || '<p>The chest is claimed and waiting. Stock grants will appear here when they are awarded.</p>'}
+          ${lotsTable(v.trump) || '<p>The chest is claimed and waiting. Stock grants will appear here when they are awarded.</p>'}${whyTable(v.trump)}
           ${v.trump.cash ? `<p>Cash: <b>${money(v.trump.cash)}</b></p>` : ''}</div>`;
       }
 

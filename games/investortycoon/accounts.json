@@ -52,7 +52,14 @@
           "cash": []
         },
         "trump": {
-          "lots": [],
+          "lots": [
+            {
+              "ticker": "SPCX",
+              "qty": 2,
+              "cost": 303.48,
+              "date": "2026-12-21"
+            }
+          ],
           "sales": [],
           "cash": []
         }
@@ -102,7 +109,14 @@
           "cash": []
         },
         "trump": {
-          "lots": [],
+          "lots": [
+            {
+              "ticker": "SPCX",
+              "qty": 2,
+              "cost": 303.48,
+              "date": "2026-12-21"
+            }
+          ],
           "sales": [],
           "cash": []
         }
@@ -152,7 +166,14 @@
           "cash": []
         },
         "trump": {
-          "lots": [],
+          "lots": [
+            {
+              "ticker": "SPCX",
+              "qty": 2,
+              "cost": 303.48,
+              "date": "2026-12-21"
+            }
+          ],
           "sales": [],
           "cash": []
         }
@@ -179,6 +200,10 @@
     "XOM": {
       "kind": "Energy stock",
       "text": "ExxonMobil finds, pumps and refines oil and gas. Energy stocks tend to rise when oil prices rise and often move differently from tech stocks, which is why owning one spreads your risk. It also pays a dividend."
+    },
+    "SPCX": {
+      "kind": "Growth stock · space",
+      "text": "SpaceX builds rockets and runs Starlink, the satellite internet service. These shares were a grant into your Trump Account: you did not buy them. Like NVDA, much of the price is a bet on future growth, so expect big swings. They stay locked in the Trump Account until the year you turn 18, and grow without tax until money comes out."
     }
   }
 }
