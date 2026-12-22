@@ -105,13 +105,15 @@ export function contributed(account, date) {
 }
 
 /** Daily net worth of an account from its first entry to `today`, one point per calendar day markets have a price. */
-export function history(account, market, today) {
+export function history(accounts, market, today) {
+  const list = Array.isArray(accounts) ? accounts : [accounts]; // one account, or several summed (the UTMA and the Trump Account)
   const dates = new Set();
-  const start = [...(account.lots ?? []), ...(account.cash ?? [])].map((e) => e.date).sort()[0];
+  const start = list.flatMap((a) => [...(a.lots ?? []), ...(a.cash ?? [])]).map((e) => e.date).sort()[0];
   if (!start) return [];
   for (const t of Object.values(market.tickers ?? {})) for (const [d] of t.closes ?? []) if (d >= start && d <= today) dates.add(d);
   dates.add(start);
-  return [...dates].sort().map((d) => ({ date: d, total: valueAccount(account, market, d).total, put: contributed(account, d) }));
+  const sum = (f) => list.reduce((s, a) => s + f(a), 0);
+  return [...dates].sort().map((d) => ({ date: d, total: sum((a) => valueAccount(a, market, d).total), put: sum((a) => contributed(a, d)) }));
 }
 
 /**

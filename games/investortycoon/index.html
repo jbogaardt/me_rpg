@@ -208,8 +208,8 @@
         const { utma, trump, paid, owed, done, rewards, rewardsPaid, trophies } = trophiesOn(p, today);
         const put = contributed(p.accounts.utma, today) + contributed(p.accounts.trump ?? {}, today);
         const total = utma.total + trump.total;
-        const hist = history(p.accounts.utma, market, today);
-        const prev = hist.length > 1 ? hist[hist.length - 2].total : utma.total;
+        const hist = history([p.accounts.utma, p.accounts.trump ?? {}], market, today); // both accounts: a grant into the chest is money put in
+        const prev = hist.length > 1 ? hist[hist.length - 2] : { total, put }; // the day before; money put in since then is not a market move
         const tax = taxPicture(utma, ledger.rules, Number(today.slice(0, 4)));
         const when = doneDates(p.id); // quest id -> the day its quiz was passed on this device
         const local = new Set(Object.keys(when));
@@ -220,7 +220,7 @@
         const xp = done.size * 100 + trophies.filter((t) => t.has).length * 50 + oldest * 2 + Math.floor(total / 10);
         const medals = hall().medals;
         for (const t of trophies) { t.medal = medals[t.name]?.[p.id]; t.claimed = hall().claims[p.id]?.[t.name]; }
-        return { p, utma, trump, put, total, hist, day: utma.total - prev, tax, paid, rewards, rewardsPaid, local, owed, when, done, oldest, dividends, trophies, xp, lv: levelOf(xp) };
+        return { p, utma, trump, put, total, hist, day: total - put - (prev.total - prev.put), tax, paid, rewards, rewardsPaid, local, owed, when, done, oldest, dividends, trophies, xp, lv: levelOf(xp) };
       }
 
       /**

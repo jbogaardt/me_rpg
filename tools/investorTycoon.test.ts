@@ -30,6 +30,11 @@ interface View {
 interface Ledger {
   valueAccount(account: Account, market: unknown, date: string): View;
   contributed(account: Account, date: string): number;
+  history(
+    accounts: Account | Account[],
+    market: unknown,
+    today: string,
+  ): { date: string; total: number; put: number }[];
   taxPicture(view: unknown, rules: unknown, year: number): { owed: number; owedIfSold: number };
   levelOf(xp: number): { level: number; into: number; need: number };
   grow(start: number, monthly: number, years: number, rate: number): { year: number; value: number; put: number }[];
@@ -172,6 +177,28 @@ describe('investor tycoon ledger', () => {
 });
 
 // The published ledger: what the page and the market fetch rely on.
+describe('investor tycoon history of both accounts', () => {
+  it('sums the accounts, and a grant counts as money put in, not as growth', () => {
+    const market = {
+      tickers: {
+        VOO: {
+          closes: [
+            ['2026-01-02', 100],
+            ['2026-01-05', 110],
+          ],
+        },
+      },
+    };
+    const utma = { lots: [{ ticker: 'VOO', qty: 1, cost: 100, date: '2026-01-02' }] };
+    const trump = { lots: [{ ticker: 'VOO', qty: 2, cost: 220, date: '2026-01-05' }] };
+    const h = L.history([utma, trump], market, '2026-01-05');
+    expect(h).toEqual([
+      { date: '2026-01-02', total: 100, put: 100 },
+      { date: '2026-01-05', total: 330, put: 320 },
+    ]);
+  });
+});
+
 describe('investor tycoon data', () => {
   const dir = path.resolve(import.meta.dirname, '../games/investortycoon');
   const read = (name: string) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) as unknown;
