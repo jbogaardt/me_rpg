@@ -58,6 +58,7 @@
       #realm { width: 100%; height: auto; display: block; border: 4px solid var(--line); }
       #scene { width: 100%; height: auto; display: block; border: 4px solid var(--line); background: #6db7f2; }
       table { width: 100%; border-collapse: collapse; font-size: 14px; }
+      tr.locked td { background: rgba(154, 160, 170, 0.09); } tr.locked td:first-child { border-left: 3px solid #9aa0aa; }
       th { text-align: left; color: var(--dim); font-weight: 400; font-size: 12px; padding: 4px 8px 6px 0; border-bottom: 2px solid var(--line); }
       td { padding: 8px 8px 8px 0; border-bottom: 1px solid #353050; vertical-align: top; }
       td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -208,7 +209,7 @@
         const { utma, trump, paid, owed, done, rewards, rewardsPaid, trophies } = trophiesOn(p, today);
         const put = contributed(p.accounts.utma, today) + contributed(p.accounts.trump ?? {}, today);
         const total = utma.total + trump.total;
-        const hist = history([p.accounts.utma, p.accounts.trump ?? {}], market, today); // both accounts: a grant into the chest is money put in
+        const hist = history([p.accounts.utma, p.accounts.trump ?? {}], market, today); // both accounts: a grant into the Trump Account is money put in
         const prev = hist.length > 1 ? hist[hist.length - 2] : { total, put }; // the day before; money put in since then is not a market move
         const tax = taxPicture(utma, ledger.rules, Number(today.slice(0, 4)));
         const when = doneDates(p.id); // quest id -> the day its quiz was passed on this device
@@ -269,7 +270,7 @@
         ctx.fillStyle = light; ctx.fillRect(x, y, s, 1); ctx.fillRect(x, y, 1, s);
         ctx.fillStyle = dark; ctx.fillRect(x, y + s - 1, s, 1); ctx.fillRect(x + s - 1, y, 1, s);
       }
-      /** The kingdom: a pile of blocks that is the account (gold = shares, green = cash), the hero, and the locked chest. */
+      /** The kingdom: a pile of blocks that is the account (gold = shares, green = cash), and the hero. */
       function drawScene(canvas, v) {
         const W = 240, H = 110, ctx = canvas.getContext('2d');
         canvas.width = W; canvas.height = H;
@@ -289,12 +290,6 @@
           else block(ctx, x, y, S, '#58c468', '#b4f0bd', '#2c7a39');
         }
         drawHero(ctx, v.p, 36, 88 - 26, 2);
-        // The Trump Account chest (locked until 18): glows once it holds something.
-        const cx = 184, cy = 72;
-        ctx.fillStyle = '#5a3a1c'; ctx.fillRect(cx, cy, 24, 16);
-        ctx.fillStyle = '#8a5a2c'; ctx.fillRect(cx + 1, cy + 1, 22, 5);
-        ctx.fillStyle = '#3a2410'; ctx.fillRect(cx, cy + 7, 24, 1);
-        ctx.fillStyle = v.trump.total > 0 ? '#f5c542' : '#9aa0aa'; ctx.fillRect(cx + 10, cy + 5, 4, 6);
         return unit;
       }
 
@@ -474,7 +469,7 @@
             <p class="small dim" style="margin-top:8px">${money(next - v.total)} to go. Three ways to get there: add money (birthdays, holidays, your own savings), earn quest rewards, and let the market do its work.</p></div>
           <div class="panel"><h2>YOUR FORTUNE OVER TIME</h2><div id="chart"></div></div>`;
         const unit = drawScene($('#scene'), v);
-        $('#unit').textContent = `Each block is ${money(unit, false)}. Gold blocks are shares, green blocks are cash. The chest is your Trump Account${v.trump.total > 0 ? ' (' + money(v.trump.total) + ')' : ', waiting for its first grant'}.`;
+        $('#unit').textContent = `Each block is ${money(unit, false)}. Gold blocks are shares, green blocks are cash. ${v.trump.total > 0 ? `🔒 ${money(v.trump.total)} of it is locked in your Trump Account until you turn 18.` : ''}`;
         chart($('#chart'), v.hist);
       }
 
@@ -519,7 +514,7 @@
       function lotsTable(view) {
         if (!view.holdings.length) return '';
         return `<div class="scroll"><table><tr><th>Share</th><th class="num">Shares</th><th class="num">You paid</th><th class="num">Worth now</th><th class="num">Price gain</th><th class="num">Dividends</th><th class="num">Total return</th><th>Held</th></tr>
-          ${view.holdings.map((h) => `<tr><td><b>${esc(h.ticker)}</b><br><span class="small dim">${esc(h.name)}<br>bought ${niceDate(h.date)}</span></td><td class="num">${+h.shares.toFixed(4)}</td><td class="num">${money(h.basis)}</td>
+          ${view.holdings.map((h) => `<tr${h.locked ? ' class="locked"' : ''}><td><b>${h.locked ? '🔒 ' : ''}${esc(h.ticker)}</b><br><span class="small dim">${esc(h.name)}<br>${h.locked ? 'granted' : 'bought'} ${niceDate(h.date)}${h.locked ? '<br><span class="tag">LOCKED UNTIL 18</span>' : ''}</span></td><td class="num">${+h.shares.toFixed(4)}</td><td class="num">${money(h.basis)}</td>
             <td class="num">${money(h.value)}${h.priced ? `<br><span class="small dim">${money(h.price)} each${isLive(h.ticker) ? ' · live' : ''}</span>` : '<br><span class="small dim">no public price yet: shown at cost</span>'}</td>
             <td class="num ${cls(h.gain)}">${signed(h.gain)}<br><span class="small">${pct(h.basis ? h.gain / h.basis : 0)}</span></td>
             <td class="num ${h.dividends ? 'up' : 'dim'}">${h.dividends ? signed(h.dividends) : '$0.00'}</td>
@@ -535,20 +530,19 @@
         if (!held.length) return '';
         return `<h3 style="margin-top:14px">WHY YOU OWN EACH ONE</h3><div class="cards tight">${held.map((t) => `<div class="card"><h3>${esc(t)}</h3><span class="tag">${esc(ledger.why[t].kind)}</span><p class="small" style="margin-top:6px">${esc(ledger.why[t].text)}</p></div>`).join('')}</div>`;
       }
+      /** Everything owned in one list: the Trump Account's shares are marked locked rather than shown as a second vault. */
+      const allHoldings = (v) => ({ holdings: [...v.utma.holdings, ...v.trump.holdings.map((h) => ({ ...h, locked: true }))] });
       function vault(el, v) {
         const divs = [...v.utma.dividends].sort((a, b) => b.date.localeCompare(a.date));
         const cash = [...(me.accounts.utma.cash ?? [])].sort((a, b) => b.date.localeCompare(a.date));
-        el.innerHTML = `<div class="panel"><h2>🧱 UTMA VAULT · ${money(v.utma.total)}</h2>
+        el.innerHTML = `<div class="panel"><h2>🧱 YOUR VAULT · ${money(v.total)}</h2>
           <p class="small dim">This account legally belongs to you. The Allfather is the custodian who places the trades until you are an adult. "You paid" is your <b>cost basis</b>: the number the Tax Dragon uses to measure your profit. "Worth now" is only today's offer from buyers: a gain or loss is on paper until <b>you</b> choose to sell, and you choose when.</p>
-          ${lotsTable(v.utma) || '<p>No shares yet.</p>'}${whyTable(v.utma)}
+          ${lotsTable(allHoldings(v)) || '<p>No shares yet.</p>'}${whyTable(allHoldings(v))}
           <p style="margin-top:12px">Cash: <b>${money(v.utma.cash)}</b> <span class="small dim">(dividends and deposits waiting to be invested)</span></p>
           ${divs.length ? `<h3 style="margin-top:14px">DIVIDENDS RECEIVED</h3><table>${divs.map((d) => `<tr><td>${niceDate(d.date)}</td><td>${esc(d.ticker)}</td><td class="num up">${signed(d.amount)}</td></tr>`).join('')}</table>` : '<p class="small dim">No dividends yet. They arrive a few times a year and land in your cash automatically.</p>'}
           ${cash.length ? `<h3 style="margin-top:14px">MONEY IN AND OUT</h3><table>${cash.map((c) => `<tr><td>${niceDate(c.date)}</td><td>${esc(c.note ?? (c.quest ? 'Quest reward' : c.amount < 0 ? 'Withdrawal' : 'Deposit'))}</td><td class="num">${signed(c.amount)}</td></tr>`).join('')}</table>` : ''}
           ${v.utma.realized.length ? `<h3 style="margin-top:14px">SHARES SOLD</h3><table>${v.utma.realized.map((r) => `<tr><td>${niceDate(r.date)}</td><td>${+r.qty.toFixed(4)} ${esc(r.ticker)} (${r.longTerm ? 'long-term' : 'short-term'})</td><td class="num ${cls(r.proceeds - r.basis)}">${signed(r.proceeds - r.basis)}</td></tr>`).join('')}</table>` : ''}</div>
-          <div class="panel"><h2>🔒 TRUMP ACCOUNT CHEST · ${money(v.trump.total)}</h2>
-          <p class="small dim">A second account in your name that stays locked until the year you turn 18. It grows without tax along the way; tax is paid later, when money comes out.</p>
-          ${lotsTable(v.trump) || '<p>The chest is claimed and waiting. Stock grants will appear here when they are awarded.</p>'}${whyTable(v.trump)}
-          ${v.trump.cash ? `<p>Cash: <b>${money(v.trump.cash)}</b></p>` : ''}</div>`;
+          ${v.trump.holdings.length || v.trump.cash ? `<p class="small dim" style="margin-top:14px">🔒 Locked shares sit in your <b>Trump Account</b>, a second account in your name that the government seeded with a grant. You cannot sell them or take money out before the year you turn 18. They grow without tax until then; tax is paid when money comes out.${v.trump.cash ? ` It also holds ${money(v.trump.cash)} of cash.` : ''}</p>` : ''}</div>`;
       }
 
       function taxTab(el, v) {
