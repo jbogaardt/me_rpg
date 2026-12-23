@@ -103,7 +103,7 @@
       // ledger (accounts.json) is pushed through git, prices come from market.json (tools/investorTycoon.ts), and all
       // the maths is in ledger.js. Everything scored (level, XP, trophies, quests) comes from the ledger alone, so it is the
       // same on every device; the device only remembers quizzes passed and not yet sent to the Allfather's book.
-      import { valueAccount, contributed, history, taxPicture, levelOf, grow } from './ledger.js';
+      import { valueAccount, contributed, history, taxPicture, levelOf, grow, upcomingDividends } from './ledger.js';
       import { trophiesFor, firstClaims, medalsFor } from './trophies.js';
       import { QUESTS } from './quests.js';
 
@@ -530,6 +530,27 @@
         if (!held.length) return '';
         return `<h3 style="margin-top:14px">WHY YOU OWN EACH ONE</h3><div class="cards tight">${held.map((t) => `<div class="card"><h3>${esc(t)}</h3><span class="tag">${esc(ledger.why[t].kind)}</span><p class="small" style="margin-top:6px">${esc(ledger.why[t].text)}</p></div>`).join('')}</div>`;
       }
+      /**
+       * When each holding is expected to pay its next dividends, projected from last year's (upcomingDividends): how
+       * often, the next date, and about how much for the shares owned. Real dates are announced only weeks ahead.
+       */
+      function calendar(view) {
+        const shares = {};
+        for (const h of view.holdings) shares[h.ticker] = (shares[h.ticker] ?? 0) + h.shares;
+        if (!Object.keys(shares).length) return '';
+        const day = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        const rows = Object.entries(shares).map(([t, n]) => ({ t, n, up: upcomingDividends(market.tickers[t], today) }));
+        const soon = rows.flatMap((r) => (r.up?.next ?? []).map((x) => ({ ...x, t: r.t, amount: x.perShare * r.n }))).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
+        const year = rows.reduce((s, r) => s + (r.up ? r.up.perYear * r.n : 0), 0);
+        return `<h3 style="margin-top:14px">📅 DIVIDEND CALENDAR</h3>
+          <div class="scroll"><table><tr><th>Share</th><th>Pays</th><th>Next expected</th><th class="num">About</th><th class="num">Next 12 months</th></tr>
+          ${rows.map(({ t, n, up }) => up
+            ? `<tr><td><b>${esc(t)}</b></td><td>${up.every}</td><td>${up.next[0] ? (up.next[0].due ? 'any day now' : 'around ' + day(up.next[0].date)) : '-'}</td><td class="num up">${up.next[0] ? money(up.next[0].perShare * n) : '-'}</td><td class="num up">${money(up.perYear * n)}</td></tr>`
+            : `<tr><td><b>${esc(t)}</b></td><td colspan="4" class="small dim">No dividend: it keeps its profits to grow the business.</td></tr>`).join('')}
+          <tr><td><b>All</b></td><td></td><td></td><td></td><td class="num up"><b>${money(year)}</b></td></tr></table></div>
+          ${soon.length ? `<p class="small" style="margin-top:8px">Coming up: ${soon.map((x) => `<b>${esc(x.t)}</b> ${x.due ? 'any day now' : day(x.date)} (${money(x.amount)})`).join(' · ')}</p>` : ''}
+          <p class="small dim" style="margin-top:6px">Expected dates follow last year's pattern; each company announces the exact date a few weeks ahead, and amounts can change. The date shown is the <b>ex-dividend date</b>: own the share the day before it to get paid. The cash lands a few days to a few weeks later.</p>`;
+      }
       /** Everything owned in one list: the Trump Account's shares are marked locked rather than shown as a second vault. */
       const allHoldings = (v) => ({ holdings: [...v.utma.holdings, ...v.trump.holdings.map((h) => ({ ...h, locked: true }))] });
       function vault(el, v) {
@@ -537,7 +558,7 @@
         const cash = [...(me.accounts.utma.cash ?? [])].sort((a, b) => b.date.localeCompare(a.date));
         el.innerHTML = `<div class="panel"><h2>🧱 YOUR VAULT · ${money(v.total)}</h2>
           <p class="small dim">This account legally belongs to you. The Allfather is the custodian who places the trades until you are an adult. "You paid" is your <b>cost basis</b>: the number the Tax Dragon uses to measure your profit. "Worth now" is only today's offer from buyers: a gain or loss is on paper until <b>you</b> choose to sell, and you choose when.</p>
-          ${lotsTable(allHoldings(v)) || '<p>No shares yet.</p>'}${whyTable(allHoldings(v))}
+          ${lotsTable(allHoldings(v)) || '<p>No shares yet.</p>'}${whyTable(allHoldings(v))}${calendar(allHoldings(v))}
           <p style="margin-top:12px">Cash: <b>${money(v.utma.cash)}</b> <span class="small dim">(dividends and deposits waiting to be invested)</span></p>
           ${divs.length ? `<h3 style="margin-top:14px">DIVIDENDS RECEIVED</h3><table>${divs.map((d) => `<tr><td>${niceDate(d.date)}</td><td>${esc(d.ticker)}</td><td class="num up">${signed(d.amount)}</td></tr>`).join('')}</table>` : '<p class="small dim">No dividends yet. They arrive a few times a year and land in your cash automatically.</p>'}
           ${cash.length ? `<h3 style="margin-top:14px">MONEY IN AND OUT</h3><table>${cash.map((c) => `<tr><td>${niceDate(c.date)}</td><td>${esc(c.note ?? (c.quest ? 'Quest reward' : c.amount < 0 ? 'Withdrawal' : 'Deposit'))}</td><td class="num">${signed(c.amount)}</td></tr>`).join('')}</table>` : ''}

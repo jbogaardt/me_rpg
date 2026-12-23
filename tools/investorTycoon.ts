@@ -12,6 +12,9 @@
 // A run during market hours keeps the session's latest trade as that day's close, marked `live`, so the site moves
 // during the day; the next run after the bell replaces it with the real close (a fetched day always wins).
 //
+// For each ticker held, the last two years of dividends are kept as `history` (a cheap monthly call), so the game can
+// show when the next ones are expected; the lots' own `dividends` stay limited to the days the game values.
+//
 // Source: Yahoo Finance's public chart feed (no key). Closes are split-adjusted but not dividend-adjusted, and
 // dividends are per split-adjusted share, which is what ledger.js expects.
 
@@ -24,6 +27,7 @@ interface Series {
   closes: [string, number][];
   dividends: [string, number][];
   splits: [string, number][];
+  history?: [string, number][]; // dividends (ex-date, per share) over the last two years: the game projects the next ones from it
   live?: string; // a day whose "close" is the latest trade of a session still open: a stand-in until the bell
 }
 interface Market {
@@ -155,6 +159,29 @@ const known = (ticker: string) => {
   return pub?.closes ? mergeSeries(had, pub) : had;
 };
 
+/** The last two years of dividends (ex-date, per share). Monthly bars are enough: the event dates are exact. */
+async function fetchHistory(ticker: string): Promise<[string, number][]> {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=2y&interval=1mo&events=div`;
+  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const body = (await res.json()) as {
+    chart: {
+      result?: {
+        meta: { gmtoffset: number };
+        events?: { dividends?: Record<string, { amount: number; date: number }> };
+      }[];
+    };
+  };
+  const r = body.chart.result?.[0];
+  if (!r) throw new Error('no reply');
+  return Object.values(r.events?.dividends ?? {})
+    .map((d): [string, number] => [day(d.date, r.meta.gmtoffset), d.amount])
+    .sort((a, b) => a[0].localeCompare(b[0]));
+}
+const held = new Set(
+  ledger.players.flatMap((p) => Object.values(p.accounts).flatMap((a) => (a.lots ?? []).map((l) => l.ticker))),
+);
+
 const tickers: Record<string, Series> = {};
 let fetched = 0;
 for (const [ticker, since] of first) {
@@ -168,6 +195,17 @@ for (const [ticker, since] of first) {
     console.warn(`tycoon: kept the old data for ${ticker} (${e instanceof Error ? e.message : String(e)})`);
     const had = known(ticker);
     if (had) tickers[ticker] = had;
+  }
+}
+for (const ticker of held) {
+  const series = tickers[ticker];
+  if (!series) continue;
+  try {
+    series.history = await fetchHistory(ticker);
+  } catch (e) {
+    const had = known(ticker)?.history;
+    if (had) series.history = had;
+    console.warn(`tycoon: kept the old dividend history for ${ticker} (${e instanceof Error ? e.message : String(e)})`);
   }
 }
 if (fetched === 0 && first.size > 0) {

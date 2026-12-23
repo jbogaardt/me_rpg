@@ -159,3 +159,32 @@ export function grow(start, monthly, years, rate) {
   }
   return out;
 }
+
+/**
+ * The dividends a ticker is expected to pay over the next year, projected from the last year's: each ex-date one year
+ * on, at the latest amount per share. Companies announce the real date only a few weeks ahead, so these are
+ * expectations (the page says so). `series.history` is the last two years of [ex-date, per share]; `dividends` is
+ * used when it is missing. Returns { perYear, every, next: [{ date, perShare }] } or null for a ticker that pays none.
+ */
+export function upcomingDividends(series, today) {
+  const past = [...new Map([...(series?.dividends ?? []), ...(series?.history ?? [])]).entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  // The last year's payments, reaching a little further back so a payment due about now is not missed. A payment that
+  // has already come round again (one a year before a later one) is the same slot: only the later one counts.
+  const recent = past.filter(([d]) => d > shiftDays(shiftYears(today, -1), -21) && d <= today);
+  const slots = recent.filter(([d]) => !recent.some(([e]) => e > d && daysBetween(d, e) >= 330 && daysBetween(d, e) <= 400));
+  if (!slots.length) return null;
+  const latest = recent.at(-1)[1];
+  const n = slots.length;
+  const next = slots
+    .map(([d]) => ({ date: shiftYears(d, 1), perShare: latest }))
+    .filter((x) => x.date > shiftDays(today, -21)) // one a few days overdue is still expected: dates move a little each year
+    .map((x) => (x.date <= today ? { ...x, due: true } : x))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  return { perYear: latest * n, every: n >= 11 ? 'monthly' : n >= 4 ? 'every 3 months' : n >= 2 ? 'twice a year' : 'once a year', next };
+}
+const shiftDays = (date, days) => new Date(Date.parse(date + 'T12:00:00Z') + days * 86400000).toISOString().slice(0, 10);
+const shiftYears = (date, years) => {
+  const [y, m, d] = date.split('-').map(Number);
+  const day = m === 2 && d === 29 ? 28 : d; // Feb 29 has no twin most years
+  return `${y + years}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+};

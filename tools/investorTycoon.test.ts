@@ -30,6 +30,10 @@ interface View {
 interface Ledger {
   valueAccount(account: Account, market: unknown, date: string): View;
   contributed(account: Account, date: string): number;
+  upcomingDividends(
+    series: unknown,
+    today: string,
+  ): { perYear: number; every: string; next: { date: string; perShare: number; due?: boolean }[] } | null;
   history(
     accounts: Account | Account[],
     market: unknown,
@@ -196,6 +200,29 @@ describe('investor tycoon history of both accounts', () => {
       { date: '2026-01-02', total: 100, put: 100 },
       { date: '2026-01-05', total: 330, put: 320 },
     ]);
+  });
+});
+
+describe('investor tycoon dividend calendar', () => {
+  it('projects next year from last year, at the latest amount, and keeps one due about now', () => {
+    const series = {
+      history: [
+        ['2025-03-20', 0.2],
+        ['2025-06-20', 0.2],
+        ['2025-09-20', 0.2],
+        ['2025-12-20', 0.2],
+        ['2026-03-20', 0.25],
+        ['2026-06-20', 0.25],
+        ['2026-09-21', 0.3],
+      ],
+    };
+    const up = L.upcomingDividends(series, '2026-12-23');
+    expect(up?.every).toBe('every 3 months');
+    expect(up?.perYear).toBeCloseTo(1.2);
+    expect(up?.next.map((x) => x.date)).toEqual(['2026-12-20', '2027-03-20', '2027-06-20', '2027-09-21']);
+    expect(up?.next[0].due).toBe(true);
+    expect(L.upcomingDividends({ history: [] }, '2026-12-23')).toBeNull();
+    expect(L.upcomingDividends({ history: [['2024-01-05', 1]] }, '2026-12-23')).toBeNull(); // stopped paying
   });
 });
 
