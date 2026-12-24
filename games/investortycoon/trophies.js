@@ -68,7 +68,7 @@ export function trophiesFor({ utma, trump, accounts, market, today, classes, don
 
   // What you own
   add('Collection', '📚', 'Stacker', 'Own 5 shares of the same thing', Object.values(perTicker).some((n) => n >= 5));
-  add('Collection', '🔟', 'Double Digits', 'Own 10 shares in all', shares >= 10);
+  add('Collection', '🥚', 'A Dozen', 'Own 12 shares in all', shares >= 12);
   add('Collection', '🖐️', 'Quarter Century', 'Own 25 shares in all', shares >= 25);
   add('Collection', '🧱', 'Half Century', 'Own 50 shares in all', shares >= 50);
   add('Collection', '🧺', 'Many Baskets', 'Own 7 different tickers', tickers.length >= 7);
@@ -135,7 +135,7 @@ export function trophiesFor({ utma, trump, accounts, market, today, classes, don
   add('Deals', '🐢', 'Patient Seller', 'Sell for a long-term gain (held more than a year)', sold.some((r) => r.longTerm && r.proceeds > r.basis));
   add('Deals', '🌾', 'Loss Harvester', 'Sell a share at a loss, which can lower your taxes', sold.some((r) => r.proceeds < r.basis));
   add('Deals', '💸', 'Cash Out', 'Take money out of your account: it is yours, after all', outs.length > 0);
-  add('Deals', '🔓', 'Vault Opened', 'Receive a grant in the Trump Account', trump.holdings.length > 0);
+  add('Deals', '🔓', 'Vault Grows', 'Your locked Trump Account grows past $500', trump.total >= 500);
 
   // Learning
   add('Learning', '📖', 'Scholar', 'Complete a quest', done.size >= 1);
@@ -180,6 +180,24 @@ export function firstClaims(wonOn, start, today, events = [], step = 7) {
     }
     for (const n of fresh) claims[n] ??= day;
     prev = day;
+  }
+  return claims;
+}
+
+/**
+ * The first day each trophy was won since the game began on `start` (the day the players were given it): a fresh
+ * start, so nothing they already had counts. `opening` names the trophies already held when the game began: one of
+ * those is not won by holding on to it, only the first day it is held again after a day without it (In the Green after
+ * a dip). `wonOn(day)` gives the names held that day. Replays every day, so `start` should be the game's launch.
+ */
+export function freshClaims(wonOn, start, today, opening = []) {
+  if (!start || start > today) return {};
+  const had = new Set(opening);
+  const claims = {};
+  for (let d = start; d <= today; d = addDays(d, 1)) {
+    const held = new Set(wonOn(d));
+    for (const n of had) if (!held.has(n)) had.delete(n);
+    for (const n of held) if (!had.has(n) && !(n in claims)) claims[n] = d;
   }
   return claims;
 }

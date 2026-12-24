@@ -68,6 +68,12 @@ import * as rawQuests from '../games/investortycoon/quests.js';
 const T = rawTrophies as {
   trophiesFor(input: Record<string, unknown>): Trophy[];
   classOf(ticker: string, market: unknown, overrides?: Record<string, string>): string;
+  freshClaims(
+    wonOn: (day: string) => string[],
+    start: string,
+    today: string,
+    opening?: string[],
+  ): Record<string, string>;
   firstClaims(
     wonOn: (day: string) => string[],
     start: string,
@@ -203,6 +209,23 @@ describe('investor tycoon history of both accounts', () => {
   });
 });
 
+describe('investor tycoon fresh start', () => {
+  const held: Record<string, string[]> = {
+    '2026-12-23': ['In the Green', 'A Dozen'],
+    '2026-12-24': ['In the Green', 'A Dozen', 'Scholar'],
+    '2026-12-25': ['A Dozen', 'Scholar'],
+    '2026-12-26': ['In the Green', 'A Dozen', 'Scholar'],
+  };
+  const wonOn = (d: string) => held[d] ?? [];
+  it('counts only what is won after the start: a trophy held at the start must be lost and won again', () => {
+    expect(T.freshClaims(wonOn, '2026-12-23', '2026-12-26', ['In the Green', 'A Dozen'])).toEqual({
+      Scholar: '2026-12-24',
+      'In the Green': '2026-12-26',
+    });
+    expect(T.freshClaims(wonOn, '2026-12-23', '2026-12-22', [])).toEqual({}); // not begun yet
+  });
+});
+
 describe('investor tycoon dividend calendar', () => {
   it('projects next year from last year, at the latest amount, and keeps one due about now', () => {
     const series = {
@@ -308,13 +331,11 @@ describe('investor tycoon trophies', () => {
     expect(T.classOf('XYZ', prices, { XYZ: 'bond' })).toBe('bond');
     const { names } = won({
       lots: [
-        { ticker: 'VOO', qty: 6, cost: 540, date: '2026-01-02' },
+        { ticker: 'VOO', qty: 8, cost: 720, date: '2026-01-02' },
         { ticker: 'BND', qty: 4, cost: 280, date: '2026-01-02' },
       ],
     });
-    expect(names).toEqual(
-      expect.arrayContaining(['Whole Market', 'Bond Baron', 'Balanced', 'Sprout', 'Double Digits']),
-    );
+    expect(names).toEqual(expect.arrayContaining(['Whole Market', 'Bond Baron', 'Balanced', 'Sprout', 'A Dozen']));
   });
 
   it('does not count a grant into the Trump Account as a purchase', () => {
@@ -333,7 +354,7 @@ describe('investor tycoon trophies', () => {
       rewardsPaid: 0,
     });
     const names = all.filter((x) => x.has).map((x) => x.name);
-    expect(names).toContain('Vault Opened');
+    expect(names).not.toContain('Vault Grows'); // $140 is not past $500
     expect(names).not.toContain('Deal Maker');
     expect(names).not.toContain('New Territory');
   });
@@ -365,7 +386,7 @@ describe('investor tycoon trophies', () => {
     });
     expect(all.filter((x) => x.has).map((x) => x.name)).toEqual([]);
     // the next purchase of something new is what counts
-    const next: Account = { lots: [...(opening.lots ?? []), { ticker: 'VOO', qty: 2, cost: 200, date: '2026-01-05' }] };
+    const next: Account = { lots: [...(opening.lots ?? []), { ticker: 'VOO', qty: 4, cost: 400, date: '2026-01-05' }] };
     const after = T.trophiesFor({
       utma: L.valueAccount(
         next,
@@ -382,7 +403,7 @@ describe('investor tycoon trophies', () => {
       rewardsPaid: 0,
     });
     expect(after.filter((x) => x.has).map((x) => x.name)).toEqual(
-      expect.arrayContaining(['Deal Maker', 'New Territory', 'Fund Collector', 'Double Digits']),
+      expect.arrayContaining(['Deal Maker', 'New Territory', 'Fund Collector', 'A Dozen']),
     );
   });
 });

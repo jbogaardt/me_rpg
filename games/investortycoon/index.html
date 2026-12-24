@@ -104,7 +104,7 @@
       // the maths is in ledger.js. Everything scored (level, XP, trophies, quests) comes from the ledger alone, so it is the
       // same on every device; the device only remembers quizzes passed and not yet sent to the Allfather's book.
       import { valueAccount, contributed, history, taxPicture, levelOf, grow, upcomingDividends } from './ledger.js';
-      import { trophiesFor, firstClaims, medalsFor } from './trophies.js';
+      import { trophiesFor, firstClaims, freshClaims, medalsFor } from './trophies.js';
       import { QUESTS } from './quests.js';
 
       const $ = (sel, el = document) => el.querySelector(sel);
@@ -121,7 +121,8 @@
       /** Quests finished on this device, as {id: 'YYYY-MM-DD'} (an older save was a plain list of ids, with no dates). */
       function doneDates(playerId) {
         const saved = store.get('quests:' + playerId, {});
-        return Array.isArray(saved) ? Object.fromEntries(saved.map((id) => [id, ''])) : saved;
+        const all = Array.isArray(saved) ? Object.fromEntries(saved.map((id) => [id, ''])) : saved;
+        return Object.fromEntries(Object.entries(all).filter(([, d]) => !ledger?.start || d >= ledger.start)); // the fresh start forgets older quizzes
       }
       const localDay = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 
@@ -159,6 +160,7 @@
         for (const r of book.rows) {
           const p = ledger.players.find((x) => x.id === r.p), q = QUESTS.find((x) => x.id === r.q);
           if (!p || !q || !['done', 'pending', 'paid', 'recorded'].includes(r.s)) continue;
+          if (ledger.start && !(r.d >= ledger.start)) continue; // logged before the game began (tests): a fresh start
           if ([...(p.accounts.utma.cash ?? []), ...(p.accounts.trump?.cash ?? [])].some((c) => c.quest === q.id)) continue;
           const day = /^\d{4}-\d\d-\d\d$/.test(r.d) && r.d < today ? r.d : today;
           (p.accounts.utma.cash ??= []).push({ date: day, amount: r.s === 'paid' ? Math.max(0, Number(r.a) || 0) : 0, note: 'Quest: ' + q.title, quest: q.id });
@@ -217,10 +219,14 @@
         const lots = [...utma.holdings, ...trump.holdings];
         const oldest = lots.reduce((m, h) => Math.max(m, h.held), 0);
         const dividends = [...utma.dividends, ...trump.dividends].reduce((s, d) => s + d.amount, 0);
+        const medals = hall().medals;
+        for (const t of trophies) {
+          t.medal = medals[t.name]?.[p.id];
+          t.claimed = hall().claims[p.id]?.[t.name];
+          if (ledger.start && !t.claimed) t.has = false; // a fresh start: only what was won since the game began counts
+        }
         // Experience: learning and patience count for more than account size, so it is not just a wealth score.
         const xp = done.size * 100 + trophies.filter((t) => t.has).length * 50 + oldest * 2 + Math.floor(total / 10);
-        const medals = hall().medals;
-        for (const t of trophies) { t.medal = medals[t.name]?.[p.id]; t.claimed = hall().claims[p.id]?.[t.name]; }
         return { p, utma, trump, put, total, hist, day: total - put - (prev.total - prev.put), tax, paid, rewards, rewardsPaid, local, owed, when, done, oldest, dividends, trophies, xp, lv: levelOf(xp) };
       }
 
@@ -238,7 +244,10 @@
           const events = accounts.flatMap((a) => [...(a.lots ?? []), ...(a.sales ?? []), ...(a.cash ?? [])].map((e) => e.date));
           for (const l of accounts.flatMap((a) => a.lots ?? [])) for (const [d] of market.tickers?.[l.ticker]?.dividends ?? []) events.push(d);
           const start = events.reduce((m, d) => (!m || d < m ? d : m), '');
-          claims[p.id] = firstClaims((day) => trophiesOn(p, day).trophies.filter((t) => t.has).map((t) => t.name), start, today, events);
+          const wonOn = (day) => trophiesOn(p, day).trophies.filter((t) => t.has).map((t) => t.name);
+          // What the account already held when the game began (not the learning trophies: a quest done on the first day counts).
+          const opening = () => trophiesOn(p, ledger.start).trophies.filter((t) => t.has && t.group !== 'Learning').map((t) => t.name);
+          claims[p.id] = ledger.start ? freshClaims(wonOn, ledger.start, today, ledger.start <= today ? opening() : []) : firstClaims(wonOn, start, today, events);
         }
         const got = { claims, medals: medalsFor(claims) };
         halls.set(ledger, got);
