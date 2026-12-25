@@ -279,8 +279,18 @@
         ctx.fillStyle = base; ctx.fillRect(x, y, s, s);
         ctx.fillStyle = light; ctx.fillRect(x, y, s, 1); ctx.fillRect(x, y, 1, s);
         ctx.fillStyle = dark; ctx.fillRect(x, y + s - 1, s, 1); ctx.fillRect(x + s - 1, y, 1, s);
+        if (base === PILE.ice[0]) { ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 2, y + 2, 1, 1); ctx.fillRect(x + 3, y + 3, 1, 1); ctx.fillStyle = '#2f6f92'; ctx.fillRect(x, y, 1, s); } // frost glint, hard left edge
       }
-      /** The kingdom: a pile of blocks that is the account (gold = shares, green = cash), and the hero. */
+      /**
+       * The pile of blocks one hero owns, bottom first: ice for the Trump Account's locked shares (frozen until 18), gold
+       * for shares they can sell, green for cash. Each kind is rounded on its own, so a small amount still shows.
+       */
+      const PILE = { ice: ['#8fd0ee', '#ffffff', '#2f6f92'], gold: ['#f5c542', '#ffe9a0', '#a87a14'], cash: ['#58c468', '#b4f0bd', '#2c7a39'] };
+      function pileOf(v, unit) {
+        const n = (x) => (x > 0 ? Math.max(1, Math.round(x / unit)) : 0);
+        return [...Array(n(v.trump.invested)).fill('ice'), ...Array(n(v.utma.invested)).fill('gold'), ...Array(n(v.utma.cash + v.trump.cash)).fill('cash')];
+      }
+      /** The kingdom: a pile of blocks that is the account (see pileOf), and the hero. */
       function drawScene(canvas, v) {
         const W = 240, H = 110, ctx = canvas.getContext('2d');
         canvas.width = W; canvas.height = H;
@@ -292,13 +302,8 @@
         ctx.fillStyle = '#7a5230'; ctx.fillRect(0, 94, W, 16);
         ctx.fillStyle = '#69452a'; for (let x = 3; x < W; x += 13) ctx.fillRect(x, 98 + ((x * 7) % 9), 3, 2);
         const unit = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000].find((u) => v.total / u <= 60) ?? 10000;
-        const gold = Math.round((v.utma.invested + v.trump.invested) / unit), cash = Math.round((v.utma.cash + v.trump.cash) / unit);
         const S = 8, cols = 10, x0 = 70;
-        for (let i = 0; i < gold + cash; i++) {
-          const x = x0 + (i % cols) * S, y = 88 - S - Math.floor(i / cols) * S;
-          if (i < gold) block(ctx, x, y, S, '#f5c542', '#ffe9a0', '#a87a14');
-          else block(ctx, x, y, S, '#58c468', '#b4f0bd', '#2c7a39');
-        }
+        pileOf(v, unit).forEach((kind, i) => block(ctx, x0 + (i % cols) * S, 88 - S - Math.floor(i / cols) * S, S, ...PILE[kind]));
         drawHero(ctx, v.p, 36, 88 - 26, 2);
         return unit;
       }
@@ -350,7 +355,7 @@
           wrap.append(b);
         }
         const unit = drawRealm($('#realm'), views);
-        $('#realm-key').textContent = `Castle: level (taller walls, more towers). Gold blocks: net worth, ${money(unit, false)} each. Gems in the ground: trophies.`;
+        $('#realm-key').textContent = `Castle: level (taller walls, more towers). Blocks: net worth, ${money(unit, false)} each (ice: locked Trump shares, gold: shares, green: cash). Gems in the ground: trophies.`;
         // The same things as numbers, one column per hero, the leader of each row crowned.
         const rows = [
           ['Net worth', (v) => v.total, (n) => money(n)],
@@ -391,8 +396,8 @@
 
       /**
        * The three kingdoms on one strip of land, drawn to one scale so they can be compared at a glance: the castle is
-       * the hero's level, the gold pile the net worth (one block size for all three), and every trophy is a gem in the
-       * ground under it. Returns the dollars one gold block stands for.
+       * the hero's level, the block pile the net worth (one block size for all three), and every trophy is a gem in the
+       * ground under it. Returns the dollars one block stands for.
        */
       function drawRealm(canvas, views) {
         const PW = 160, W = PW * views.length, H = 150, G = 108, ctx = canvas.getContext('2d');
@@ -423,9 +428,8 @@
           if (lv >= 3) tower(cx, Math.round(wall * 0.75) + 4);
           if (lv >= 6) tower(cx + cw - 10, Math.round(wall * 0.75) + 4);
           drawHero(ctx, v.p, x0 + 56, G - 26, 2);
-          // Gold: 9 blocks a row.
-          const n = Math.round(v.total / unit);
-          for (let k = 0; k < n; k++) block(ctx, x0 + 88 + (k % 9) * 7, G - 7 - Math.floor(k / 9) * 7, 7, '#f5c542', '#ffe9a0', '#a87a14');
+          // The pile, 9 blocks a row: ice (locked shares), gold (shares), green (cash).
+          pileOf(v, unit).forEach((kind, k) => block(ctx, x0 + 88 + (k % 9) * 7, G - 7 - Math.floor(k / 9) * 7, 7, ...PILE[kind]));
           // Trophies: gems in the ground, 26 a row.
           const won = v.trophies.filter((t) => t.has).length;
           for (let k = 0; k < won; k++) { const gx = x0 + 6 + (k % 26) * 5.7, gy = G + 11 + Math.floor(k / 26) * 9 + ((k * 7) % 3); R(ctx, gx, gy, 3, 3, GEMS[k % GEMS.length]); R(ctx, gx, gy, 1, 1, '#ffffff'); }
@@ -465,7 +469,7 @@
         el.innerHTML = `<div class="panel"><div class="small dim">NET WORTH</div><div class="big">${money(v.total)}</div>
           <p><span class="${cls(v.day)}">${signed(v.day)} last trading day</span> · <span class="${cls(growth)}">${signed(growth)} (${pct(v.put ? growth / v.put : 0)}) since you started</span></p>
           <p class="small dim">This is today's price tag: what buyers would pay if you sold everything today. It changes every day. You decide if and when to sell, so a down day is not money lost.</p>
-          <canvas id="scene" role="img" aria-label="Your kingdom: a pile of gold blocks for your shares and green blocks for your cash"></canvas>
+          <canvas id="scene" role="img" aria-label="Your kingdom: a pile of blocks: ice for locked shares, gold for your shares, green for your cash"></canvas>
           <p class="small dim" id="unit" style="margin-top:8px"></p></div>
           <div class="tiles">
             <div class="tile"><div class="k">Money put in</div><div class="v">${money(v.put)}</div><div class="n">gifts, rewards and your own savings</div></div>
@@ -479,7 +483,7 @@
             <p class="small dim" style="margin-top:8px">${money(next - v.total)} to go. Three ways to get there: add money (birthdays, holidays, your own savings), earn quest rewards, and let the market do its work.</p></div>
           <div class="panel"><h2>YOUR FORTUNE OVER TIME</h2><div id="chart"></div></div>`;
         const unit = drawScene($('#scene'), v);
-        $('#unit').textContent = `Each block is ${money(unit, false)}. Gold blocks are shares, green blocks are cash. ${v.trump.total > 0 ? `🔒 ${money(v.trump.total)} of it is locked in your Trump Account until you turn 18.` : ''}`;
+        $('#unit').textContent = `Each block is ${money(unit, false)}. Gold blocks are shares, green blocks are cash.${v.trump.total > 0 ? ` 🧊 Ice blocks are the ${money(v.trump.total)} locked in your Trump Account, frozen until you turn 18.` : ''}`;
         chart($('#chart'), v.hist);
       }
 
