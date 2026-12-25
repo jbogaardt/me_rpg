@@ -50,7 +50,13 @@
             }
           ],
           "sales": [],
-          "cash": []
+          "cash": [
+            {
+              "date": "2026-12-25",
+              "amount": 439,
+              "note": "Deposit from savings"
+            }
+          ]
         },
         "trump": {
           "lots": [
@@ -107,7 +113,13 @@
             }
           ],
           "sales": [],
-          "cash": []
+          "cash": [
+            {
+              "date": "2026-12-25",
+              "amount": 263,
+              "note": "Deposit from savings"
+            }
+          ]
         },
         "trump": {
           "lots": [
@@ -168,7 +180,7 @@
             {
               "date": "2026-12-25",
               "amount": 805,
-              "note": "Deposit from her savings"
+              "note": "Deposit from savings"
             }
           ]
         },
