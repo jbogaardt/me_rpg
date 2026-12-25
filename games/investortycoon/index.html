@@ -604,7 +604,8 @@
         const pending = QUESTS.filter((q) => v.local.has(q.id) && !v.paid.has(q.id)).length;
         el.innerHTML = `<div class="panel"><h2>📜 QUESTS</h2><p class="small dim">Read the lesson, pass the quiz, then log it in the Allfather's book with your secret PIN. You earn 100 XP right away and the quest's cash reward: the Allfather pays out your quest earnings himself. (Money shows in your Vault only once it is really in your account.)</p>
           <p>${v.done.size}/${QUESTS.length} quests complete${pending ? ` · ${pending} not sent yet` : ''}</p>
-          <p>Quest earnings: <b class="gold px">${money(v.rewardsPaid)}</b></p></div>
+          <p>Quest earnings: <b class="gold px">${money(v.rewardsPaid)}</b></p>
+          ${store.get('pin:' + v.p.id, null) ? '<p class="small dim">Your PIN is saved on this device. <button class="btn ghost" id="pin-forget">Forget my PIN</button></p>' : ''}</div>
           ${[...new Set(QUESTS.map((q) => q.chapter))].map((ch) => { const list = QUESTS.filter((q) => q.chapter === ch); return `<div class="panel"><h2>${esc(ch.toUpperCase())} · ${list.filter((q) => v.done.has(q.id)).length}/${list.length}</h2>
           <div class="cards">${list.map((q) => {
             const paid = v.paid.has(q.id), done = paid || v.local.has(q.id); // done on this device, or recorded in the ledger
@@ -613,6 +614,8 @@
               <button class="btn ${done ? 'ghost' : ''}" data-quest="${q.id}">${done ? 'Read again' : 'Start quest'}</button>${done && !paid ? ` <button class="btn" data-proof="${q.id}">Send it</button>` : ''}</div>`;
           }).join('')}</div></div>`; }).join('')}`;
         el.querySelectorAll('[data-proof]').forEach((b) => (b.onclick = () => { blip([523, 784]); inQuest = true; showProof(el, QUESTS.find((q) => q.id === b.dataset.proof), v.when[b.dataset.proof], false); }));
+        const forget = el.querySelector('#pin-forget');
+        if (forget) forget.onclick = () => { store.set('pin:' + v.p.id, null); forget.parentElement.textContent = 'PIN forgotten on this device: you will be asked for it next time.'; };
         el.querySelectorAll('[data-quest]').forEach((b) => (b.onclick = () => playQuest(el, QUESTS.find((q) => q.id === b.dataset.quest), v)));
       }
 
@@ -886,17 +889,23 @@
           box.innerHTML = '<p class="small dim">Sending to the Allfather…</p>';
           const got = await postBook(body, pin);
           if (!box.isConnected) return;
+          const other = ' <button class="btn ghost" id="pin-other">Use a different PIN</button>';
+          const wire = () => { const b = $('#pin-other'); if (b) b.onclick = () => { store.set(key, null); ask(); }; };
           if (got === 'ok') { store.set(key, pin); onOk?.(); blip([784, 1047]); box.innerHTML = sent; }
           else if (got === 'pin') { store.set(key, null); ask('That PIN is not right. Try again.'); }
-          else if (got === 'locked') box.innerHTML = '<p class="small down">Too many wrong PINs. Try again in an hour.</p>';
-          else if (got === 'player') box.innerHTML = '<p class="small down">The Allfather has not set your PIN yet. Ask him for it.</p>';
+          else if (got === 'locked') { store.set(key, null); box.innerHTML = `<p class="small down">Too many wrong PINs. Wait an hour, then try again.${other}</p>`; wire(); }
+          else if (got === 'player') { box.innerHTML = `<p class="small down">The Allfather has not set your PIN yet. Ask him for it.${other}</p>`; wire(); }
           else if (got === 'full') box.innerHTML = '<p class="small down">The Allfather\'s book is full. Tell him!</p>';
-          else { box.innerHTML = '<p class="small down">Could not reach the Allfather\'s book. <button class="btn ghost" id="again">Try again</button></p>'; $('#again').onclick = () => go(pin); }
+          else { box.innerHTML = `<p class="small down">Could not reach the Allfather's book. <button class="btn ghost" id="again">Try again</button>${other}</p>`; $('#again').onclick = () => go(pin); wire(); }
         };
         const pin = store.get(key, null);
         if (!pin) ask();
         else if (auto) go(String(pin));
-        else { box.innerHTML = '<button class="btn" id="pin-go">Send to the Allfather</button>'; $('#pin-go').onclick = () => go(String(pin)); }
+        else {
+          box.innerHTML = '<button class="btn" id="pin-go">Send to the Allfather</button> <button class="btn ghost" id="pin-other">Use a different PIN</button>';
+          $('#pin-go').onclick = () => go(String(pin));
+          $('#pin-other').onclick = () => { store.set(key, null); ask(); };
+        }
       }
 
       function shop(el, v) {
