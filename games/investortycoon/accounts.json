@@ -164,7 +164,13 @@
             }
           ],
           "sales": [],
-          "cash": []
+          "cash": [
+            {
+              "date": "2026-12-25",
+              "amount": 805,
+              "note": "Deposit from her savings"
+            }
+          ]
         },
         "trump": {
           "lots": [
