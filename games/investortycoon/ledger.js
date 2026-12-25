@@ -111,6 +111,8 @@ export function history(accounts, market, today) {
   const start = list.flatMap((a) => [...(a.lots ?? []), ...(a.cash ?? [])]).map((e) => e.date).sort()[0];
   if (!start) return [];
   for (const t of Object.values(market.tickers ?? {})) for (const [d] of t.closes ?? []) if (d >= start && d <= today) dates.add(d);
+  // Every day money moved too, even when markets were shut (a deposit on a holiday): the money-put-in line steps up that day.
+  for (const a of list) for (const e of [...(a.lots ?? []), ...(a.sales ?? []), ...(a.cash ?? [])]) if (e.date <= today) dates.add(e.date);
   dates.add(start);
   const sum = (f) => list.reduce((s, a) => s + f(a), 0);
   return [...dates].sort().map((d) => ({ date: d, total: sum((a) => valueAccount(a, market, d).total), put: sum((a) => contributed(a, d)) }));

@@ -209,6 +209,18 @@ describe('investor tycoon history of both accounts', () => {
   });
 });
 
+describe('investor tycoon history on a market holiday', () => {
+  it('steps money put in up on the day of a deposit, even with no close that day', () => {
+    const market = { asOf: '2026-01-02', tickers: { VOO: { closes: [['2026-01-02', 100]] as [string, number][] } } };
+    const account = {
+      lots: [{ ticker: 'VOO', qty: 1, cost: 100, date: '2026-01-02' }],
+      cash: [{ date: '2026-01-03', amount: 50 }],
+    };
+    const days = L.history([account], market, '2026-01-03');
+    expect(days.at(-1)).toMatchObject({ date: '2026-01-03', put: 150, total: 150 });
+  });
+});
+
 describe('investor tycoon fresh start', () => {
   const held: Record<string, string[]> = {
     '2026-12-23': ['In the Green', 'A Dozen'],
