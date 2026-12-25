@@ -58,7 +58,8 @@
       #realm { width: 100%; height: auto; display: block; border: 4px solid var(--line); }
       #scene { width: 100%; height: auto; display: block; border: 4px solid var(--line); background: #6db7f2; }
       table { width: 100%; border-collapse: collapse; font-size: 14px; }
-      tr.locked td { background: rgba(154, 160, 170, 0.09); } tr.locked td:first-child { border-left: 3px solid #9aa0aa; }
+      tr.locked td { background: rgba(154, 160, 170, 0.09); } tr.cash td { background: rgba(80,200,120,0.08); }
+      tr.locked td:first-child { border-left: 3px solid #9aa0aa; }
       th { text-align: left; color: var(--dim); font-weight: 400; font-size: 12px; padding: 4px 8px 6px 0; border-bottom: 2px solid var(--line); }
       td { padding: 8px 8px 8px 0; border-bottom: 1px solid #353050; vertical-align: top; }
       td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -530,7 +531,7 @@
             <td class="num ${cls(h.total)}"><b>${signed(h.total)}</b><br><span class="small">${pct(h.basis ? h.total / h.basis : 0)}</span></td>
             <td>${h.held} days<br><span class="tag ${h.longTerm ? 'ok' : 'wait'}">${h.longTerm ? 'LONG-TERM' : 'LONG-TERM IN ' + (366 - h.held) + ' DAYS'}</span></td></tr>`).join('')}
           ${(() => { const sum = (k) => view.holdings.reduce((n, h) => n + h[k], 0), basis = sum('basis'), gain = sum('gain'), divs = sum('dividends'), total = sum('total');
-            return `<tr><td><b>All shares</b></td><td></td><td class="num">${money(basis)}</td><td class="num">${money(sum('value'))}</td><td class="num ${cls(gain)}">${signed(gain)}</td><td class="num ${divs ? 'up' : 'dim'}">${signed(divs)}</td><td class="num ${cls(total)}"><b>${signed(total)}</b><br><span class="small">${pct(basis ? total / basis : 0)}</span></td><td></td></tr>`; })()}</table></div>
+            return `<tr><td><b>All shares</b></td><td></td><td class="num">${money(basis)}</td><td class="num">${money(sum('value'))}</td><td class="num ${cls(gain)}">${signed(gain)}</td><td class="num ${divs ? 'up' : 'dim'}">${signed(divs)}</td><td class="num ${cls(total)}"><b>${signed(total)}</b><br><span class="small">${pct(basis ? total / basis : 0)}</span></td><td></td></tr>${view.cash > 0 ? `<tr class="cash"><td><b>💵 CASH</b><br><span class="small dim">waiting to be invested</span></td><td></td><td class="num">${money(view.cash)}</td><td class="num">${money(view.cash)}</td><td class="num dim">-</td><td class="num dim">-</td><td class="num dim">-</td><td class="small dim">ready to buy shares</td></tr><tr><td><b>Whole vault</b></td><td></td><td></td><td class="num"><b>${money(sum('value') + view.cash)}</b></td><td></td><td></td><td></td><td></td></tr>` : ''}`; })()}</table></div>
           <p class="small dim" style="margin-top:6px"><b>Total return</b> = price gain + the dividends each share has paid you. The price gain is what the Tax Dragon taxes when you sell; dividends were already counted as income the year they arrived, and they wait in your cash until you invest them.</p>`;
       }
       /** Why each holding is in the account (`why` in accounts.json): what kind of thing it is and what it teaches. */
@@ -561,14 +562,14 @@
           <p class="small dim" style="margin-top:6px">Expected dates follow last year's pattern; each company announces the exact date a few weeks ahead, and amounts can change. The date shown is the <b>ex-dividend date</b>: own the share the day before it to get paid. The cash lands a few days to a few weeks later.</p>`;
       }
       /** Everything owned in one list: the Trump Account's shares are marked locked rather than shown as a second vault. */
-      const allHoldings = (v) => ({ holdings: [...v.utma.holdings, ...v.trump.holdings.map((h) => ({ ...h, locked: true }))] });
+      const allHoldings = (v) => ({ holdings: [...v.utma.holdings, ...v.trump.holdings.map((h) => ({ ...h, locked: true }))], cash: v.utma.cash });
       function vault(el, v) {
         const divs = [...v.utma.dividends].sort((a, b) => b.date.localeCompare(a.date));
         const cash = [...(me.accounts.utma.cash ?? [])].sort((a, b) => b.date.localeCompare(a.date));
         el.innerHTML = `<div class="panel"><h2>🧱 YOUR VAULT · ${money(v.total)}</h2>
           <p class="small dim">This account legally belongs to you. The Allfather is the custodian who places the trades until you are an adult. "You paid" is your <b>cost basis</b>: the number the Tax Dragon uses to measure your profit. "Worth now" is only today's offer from buyers: a gain or loss is on paper until <b>you</b> choose to sell, and you choose when.</p>
           ${lotsTable(allHoldings(v)) || '<p>No shares yet.</p>'}${whyTable(allHoldings(v))}${calendar(allHoldings(v))}
-          <p style="margin-top:12px">Cash: <b>${money(v.utma.cash)}</b> <span class="small dim">(dividends and deposits waiting to be invested)</span></p>
+          ${v.utma.holdings.length + v.trump.holdings.length ? '' : `<p style="margin-top:12px">💵 Cash: <b>${money(v.utma.cash)}</b> <span class="small dim">(dividends and deposits waiting to be invested)</span></p>`}
           ${divs.length ? `<h3 style="margin-top:14px">DIVIDENDS RECEIVED</h3><table>${divs.map((d) => `<tr><td>${niceDate(d.date)}</td><td>${esc(d.ticker)}</td><td class="num up">${signed(d.amount)}</td></tr>`).join('')}</table>` : '<p class="small dim">No dividends yet. They arrive a few times a year and land in your cash automatically.</p>'}
           ${cash.length ? `<h3 style="margin-top:14px">MONEY IN AND OUT</h3><table>${cash.map((c) => `<tr><td>${niceDate(c.date)}</td><td>${esc(c.note ?? (c.quest ? 'Quest reward' : c.amount < 0 ? 'Withdrawal' : 'Deposit'))}</td><td class="num">${signed(c.amount)}</td></tr>`).join('')}</table>` : ''}
           ${v.utma.realized.length ? `<h3 style="margin-top:14px">SHARES SOLD</h3><table>${v.utma.realized.map((r) => `<tr><td>${niceDate(r.date)}</td><td>${+r.qty.toFixed(4)} ${esc(r.ticker)} (${r.longTerm ? 'long-term' : 'short-term'})</td><td class="num ${cls(r.proceeds - r.basis)}">${signed(r.proceeds - r.basis)}</td></tr>`).join('')}</table>` : ''}</div>
