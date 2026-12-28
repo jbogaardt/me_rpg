@@ -47,6 +47,20 @@
               "qty": 2,
               "cost": 301.94,
               "date": "2026-12-14"
+            },
+            {
+              "ticker": "VBIL",
+              "qty": 1,
+              "cost": 75.51,
+              "date": "2026-12-28",
+              "fromCash": true
+            },
+            {
+              "ticker": "VTI",
+              "qty": 1,
+              "cost": 363.48,
+              "date": "2026-12-28",
+              "fromCash": true
             }
           ],
           "sales": [],
@@ -110,6 +124,13 @@
               "qty": 2,
               "cost": 301.94,
               "date": "2026-12-14"
+            },
+            {
+              "ticker": "SCHD",
+              "qty": 7,
+              "cost": 244.44,
+              "date": "2026-12-28",
+              "fromCash": true
             }
           ],
           "sales": [],
@@ -173,6 +194,20 @@
               "qty": 2,
               "cost": 301.94,
               "date": "2026-12-14"
+            },
+            {
+              "ticker": "VTI",
+              "qty": 2,
+              "cost": 726.59,
+              "date": "2026-12-28",
+              "fromCash": true
+            },
+            {
+              "ticker": "VBIL",
+              "qty": 1,
+              "cost": 75.52,
+              "date": "2026-12-28",
+              "fromCash": true
             }
           ],
           "sales": [],
