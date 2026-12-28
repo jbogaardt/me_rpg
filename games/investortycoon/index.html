@@ -60,6 +60,8 @@
       table { width: 100%; border-collapse: collapse; font-size: 14px; }
       tr.locked td { background: rgba(154, 160, 170, 0.09); } tr.cash td { background: rgba(80,200,120,0.08); }
       tr.locked td:first-child { border-left: 3px solid #9aa0aa; }
+      tr.lotrow { cursor: pointer; } tr.lotrow:hover td { background: rgba(255,255,255,0.04); } .caret { color: var(--gold); }
+      tr.lots > td { background: rgba(0,0,0,0.18); padding-top: 8px; white-space: normal; max-width: 0; } table.sub { width: 100%; margin-top: 6px; } table.sub td { border: 0; padding: 3px 4px; }
       th { text-align: left; color: var(--dim); font-weight: 400; font-size: 12px; padding: 4px 8px 6px 0; border-bottom: 2px solid var(--line); }
       td { padding: 8px 8px 8px 0; border-bottom: 1px solid #353050; vertical-align: top; }
       td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -525,24 +527,51 @@
         $('#hit', el).addEventListener('pointerleave', () => { tip.style.display = 'none'; cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); });
       }
 
+      /**
+       * Everything owned, one row per share (all its lots added up); tapping a row opens its lots and why it is held
+       * (`why` in accounts.json). Cash and the whole vault close the table. The Trump Account's shares are a 🔒 row.
+       */
       function lotsTable(view) {
         if (!view.holdings.length) return '';
-        return `<div class="scroll"><table><tr><th>Share</th><th class="num">Shares</th><th class="num">You paid</th><th class="num">Worth now</th><th class="num">Price gain</th><th class="num">Dividends</th><th class="num">Total return</th><th>Held</th></tr>
-          ${view.holdings.map((h) => `<tr${h.locked ? ' class="locked"' : ''}><td><b>${h.locked ? '🔒 ' : ''}${esc(h.ticker)}</b><br><span class="small dim">${esc(h.name)}<br>${h.locked ? 'granted' : 'bought'} ${niceDate(h.date)}${h.locked ? '<br><span class="tag">LOCKED UNTIL 18</span>' : ''}</span></td><td class="num">${+h.shares.toFixed(4)}</td><td class="num">${money(h.basis)}</td>
-            <td class="num">${money(h.value)}${h.priced ? `<br><span class="small dim">${money(h.price)} each${isLive(h.ticker) ? ' · live' : ''}</span>` : '<br><span class="small dim">no public price yet: shown at cost</span>'}</td>
-            <td class="num ${cls(h.gain)}">${signed(h.gain)}<br><span class="small">${pct(h.basis ? h.gain / h.basis : 0)}</span></td>
-            <td class="num ${h.dividends ? 'up' : 'dim'}">${h.dividends ? signed(h.dividends) : '$0.00'}</td>
-            <td class="num ${cls(h.total)}"><b>${signed(h.total)}</b><br><span class="small">${pct(h.basis ? h.total / h.basis : 0)}</span></td>
-            <td>${h.held} days<br><span class="tag ${h.longTerm ? 'ok' : 'wait'}">${h.longTerm ? 'LONG-TERM' : 'LONG-TERM IN ' + (366 - h.held) + ' DAYS'}</span></td></tr>`).join('')}
-          ${(() => { const sum = (k) => view.holdings.reduce((n, h) => n + h[k], 0), basis = sum('basis'), gain = sum('gain'), divs = sum('dividends'), total = sum('total');
-            return `<tr><td><b>All shares</b></td><td></td><td class="num">${money(basis)}</td><td class="num">${money(sum('value'))}</td><td class="num ${cls(gain)}">${signed(gain)}</td><td class="num ${divs ? 'up' : 'dim'}">${signed(divs)}</td><td class="num ${cls(total)}"><b>${signed(total)}</b><br><span class="small">${pct(basis ? total / basis : 0)}</span></td><td></td></tr>${view.cash > 0 ? `<tr class="cash"><td><b>💵 CASH</b><br><span class="small dim">waiting to be invested</span></td><td></td><td class="num">${money(view.cash)}</td><td class="num">${money(view.cash)}</td><td class="num dim">-</td><td class="num dim">-</td><td class="num dim">-</td><td class="small dim">ready to buy shares</td></tr><tr><td><b>Whole vault</b></td><td></td><td></td><td class="num"><b>${money(sum('value') + view.cash)}</b></td><td></td><td></td><td></td><td></td></tr>` : ''}`; })()}</table></div>
-          <p class="small dim" style="margin-top:6px"><b>Total return</b> = price gain + the dividends each share has paid you. The price gain is what the Tax Dragon taxes when you sell; dividends were already counted as income the year they arrived, and they wait in your cash until you invest them.</p>`;
+        const groups = [];
+        for (const h of view.holdings) {
+          const key = h.ticker + (h.locked ? ':locked' : '');
+          let g = groups.find((x) => x.key === key);
+          if (!g) groups.push((g = { key, ticker: h.ticker, name: h.name, locked: h.locked, lots: [] }));
+          g.lots.push(h);
+        }
+        const sum = (list, k) => list.reduce((n, h) => n + h[k], 0);
+        const ret = (total, basis) => `<b>${pct(basis ? total / basis : 0)}</b><br><span class="small">${signed(total)}</span>`;
+        const all = view.holdings, basis = sum(all, 'basis'), value = sum(all, 'value');
+        return `<div class="scroll"><table class="vault"><tr><th>Share</th><th class="num">Paid</th><th class="num">Worth</th><th class="num">Return</th></tr>
+          ${groups.map((g, gi) => {
+            const b = sum(g.lots, 'basis'), t = sum(g.lots, 'total'), price = g.lots[0];
+            const why = ledger.why?.[g.ticker];
+            return `<tr class="lotrow${g.locked ? ' locked' : ''}" data-open="${gi}" tabindex="0" aria-expanded="false"><td style="white-space:nowrap"><span class="caret">▸</span> <b>${g.locked ? '🔒' : ''}${esc(g.ticker)}</b><br><span class="small dim">${+sum(g.lots, 'shares').toFixed(4)} sh</span></td><td class="num">${money(b)}</td>
+                <td class="num">${money(sum(g.lots, 'value'))}</td>
+                <td class="num ${cls(t)}">${ret(t, b)}</td></tr>
+              <tr class="lots" data-lots="${gi}" hidden><td colspan="4">
+                <p class="small"><b>${esc(g.name)}</b> · ${price.priced ? `${money(price.price)} a share${isLive(g.ticker) ? ' (live)' : ''}` : 'shown at cost: no public price yet'}${g.locked ? ' · 🔒 locked in your Trump Account until 18' : ''}</p>
+                ${why ? `<p class="small" style="margin-top:4px"><span class="tag">${esc(why.kind)}</span> ${esc(why.text)}</p>` : ''}
+                <table class="sub"><tr><th class="small">Bought</th><th class="num small">Paid</th><th class="num small">Worth</th><th class="num small">Return</th></tr>${g.lots.map((h) => `<tr><td class="small">${niceDate(h.date)}${g.locked ? ' (grant)' : ''}<br><span class="dim">${+h.shares.toFixed(4)} sh · ${h.held}d${h.longTerm ? ' · long-term' : ''}</span></td><td class="num small">${money(h.basis)}</td><td class="num small">${money(h.value)}</td><td class="num small ${cls(h.total)}">${signed(h.total)}</td></tr>`).join('')}</table>
+                ${sum(g.lots, 'dividends') ? `<p class="small dim" style="margin-top:4px">Return so far: price ${signed(sum(g.lots, 'gain'))} + dividends ${signed(sum(g.lots, 'dividends'))}.</p>` : ''}
+              </td></tr>`;
+          }).join('')}
+          <tr><td><b>All</b></td><td class="num">${money(basis)}</td><td class="num">${money(value)}</td><td class="num ${cls(sum(all, 'total'))}">${ret(sum(all, 'total'), basis)}</td></tr>
+          ${view.cash > 0 ? `<tr class="cash"><td style="white-space:nowrap"><b>💵 Cash</b></td><td></td><td class="num">${money(view.cash)}</td><td></td></tr>` : ''}
+          <tr><td><b>Vault</b></td><td></td><td class="num"><b>${money(value + view.cash)}</b></td><td></td></tr></table></div>
+          <p class="small dim" style="margin-top:6px">Tap a share to see each purchase and why you own it. <b>Total return</b> = price gain + dividends. A purchase held over a year is <b>long-term</b>, taxed less when sold.</p>`;
       }
-      /** Why each holding is in the account (`why` in accounts.json): what kind of thing it is and what it teaches. */
-      function whyTable(view) {
-        const held = [...new Set(view.holdings.map((h) => h.ticker))].filter((t) => ledger.why?.[t]);
-        if (!held.length) return '';
-        return `<h3 style="margin-top:14px">WHY YOU OWN EACH ONE</h3><div class="cards tight">${held.map((t) => `<div class="card"><h3>${esc(t)}</h3><span class="tag">${esc(ledger.why[t].kind)}</span><p class="small" style="margin-top:6px">${esc(ledger.why[t].text)}</p></div>`).join('')}</div>`;
+      /** Opens and closes a share's lots in the Vault table. */
+      function wireLots(el) {
+        el.querySelectorAll('tr.lotrow').forEach((r) => {
+          const toggle = () => {
+            const sub = el.querySelector(`tr[data-lots="${r.dataset.open}"]`), open = sub.hidden;
+            sub.hidden = !open; r.setAttribute('aria-expanded', String(open)); r.querySelector('.caret').textContent = open ? '▾' : '▸';
+          };
+          r.onclick = toggle;
+          r.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } };
+        });
       }
       /**
        * When each holding is expected to pay its next dividends, projected from last year's (upcomingDividends): how
@@ -571,13 +600,14 @@
         const divs = [...v.utma.dividends].sort((a, b) => b.date.localeCompare(a.date));
         const cash = [...(me.accounts.utma.cash ?? [])].sort((a, b) => b.date.localeCompare(a.date));
         el.innerHTML = `<div class="panel"><h2>🧱 YOUR VAULT · ${money(v.total)}</h2>
-          <p class="small dim">This account legally belongs to you. The Allfather is the custodian who places the trades until you are an adult. "You paid" is your <b>cost basis</b>: the number the Tax Dragon uses to measure your profit. "Worth now" is only today's offer from buyers: a gain or loss is on paper until <b>you</b> choose to sell, and you choose when.</p>
-          ${lotsTable(allHoldings(v)) || '<p>No shares yet.</p>'}${whyTable(allHoldings(v))}${calendar(allHoldings(v))}
+          <p class="small dim">This account legally belongs to you. The Allfather is the custodian who places the trades until you are an adult. "Paid" is your <b>cost basis</b>: the number the Tax Dragon uses to measure your profit. "Worth" is only today's offer from buyers: a gain or loss is on paper until <b>you</b> choose to sell, and you choose when.</p>
+          ${lotsTable(allHoldings(v)) || '<p>No shares yet.</p>'}${calendar(allHoldings(v))}
           ${v.utma.holdings.length + v.trump.holdings.length ? '' : `<p style="margin-top:12px">💵 Cash: <b>${money(v.utma.cash)}</b> <span class="small dim">(dividends and deposits waiting to be invested)</span></p>`}
           ${divs.length ? `<h3 style="margin-top:14px">DIVIDENDS RECEIVED</h3><table>${divs.map((d) => `<tr><td>${niceDate(d.date)}</td><td>${esc(d.ticker)}</td><td class="num up">${signed(d.amount)}</td></tr>`).join('')}</table>` : '<p class="small dim">No dividends yet. They arrive a few times a year and land in your cash automatically.</p>'}
           ${cash.length ? `<h3 style="margin-top:14px">MONEY IN AND OUT</h3><table>${cash.map((c) => `<tr><td>${niceDate(c.date)}</td><td>${esc(c.note ?? (c.quest ? 'Quest reward' : c.amount < 0 ? 'Withdrawal' : 'Deposit'))}</td><td class="num">${signed(c.amount)}</td></tr>`).join('')}</table>` : ''}
           ${v.utma.realized.length ? `<h3 style="margin-top:14px">SHARES SOLD</h3><table>${v.utma.realized.map((r) => `<tr><td>${niceDate(r.date)}</td><td>${+r.qty.toFixed(4)} ${esc(r.ticker)} (${r.longTerm ? 'long-term' : 'short-term'})</td><td class="num ${cls(r.proceeds - r.basis)}">${signed(r.proceeds - r.basis)}</td></tr>`).join('')}</table>` : ''}</div>
           ${v.trump.holdings.length || v.trump.cash ? `<p class="small dim" style="margin-top:14px">🔒 Locked shares sit in your <b>Trump Account</b>, a second account in your name that the government seeded with a grant. You cannot sell them or take money out before the year you turn 18. They grow without tax until then; tax is paid when money comes out.${v.trump.cash ? ` It also holds ${money(v.trump.cash)} of cash.` : ''}</p>` : ''}</div>`;
+        wireLots(el);
       }
 
       function taxTab(el, v) {
